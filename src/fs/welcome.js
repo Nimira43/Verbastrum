@@ -20,6 +20,8 @@ Your documents live in real folders on your computer, called
 drive A: and drive B: here. Anything you save can be opened by
 any modern program, too.
 
-This is Phase 1. The editor arrives in Phase 2 - for now you can
-read documents, and manage files from the Opening Menu.
+Try it now: type at the end of this line and watch the words wrap.
+Edit the middle of a paragraph and it grows past the margin - press
+^B to tidy it up again. ^KS saves and carries on, ^KD saves and
+returns to the Opening Menu, ^KQ walks away without saving.
 `

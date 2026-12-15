@@ -4,7 +4,7 @@
 import { ATTR, COLS } from '../../screen/Screen.js'
 import { Dialog } from '../Dialog.js'
 import { parseFileSpec } from '../../fs/index.js'
-import { Viewer } from './Viewer.js'
+import { Editor } from './Editor.js'
 import { HelpScreen } from './HelpScreen.js'
 import { DosPrompt } from './DosPrompt.js'
 
@@ -90,7 +90,8 @@ export class OpeningMenu {
     const spec = await this.askFile(label)
     if (!spec) return
     const { fs } = this.app
-    let bytes
+    let bytes = new Uint8Array()
+    let isNew = false
     if (await fs.exists(spec.drive, spec.name)) {
       bytes = await fs.read(spec.drive, spec.name)
     } else {
@@ -98,9 +99,9 @@ export class OpeningMenu {
         `Can't find ${spec.drive}:${spec.name}. Start a new file?`,
       )
       if (!create) return
-      bytes = new Uint8Array()
+      isNew = true
     }
-    this.app.setMode(new Viewer(this.app, { ...spec, kind, bytes }))
+    this.app.setMode(new Editor(this.app, { ...spec, kind, bytes, isNew }))
   }
 
   async changeDrive() {

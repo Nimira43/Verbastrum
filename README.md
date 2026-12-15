@@ -12,7 +12,19 @@ npm install
 npm run dev          # Vite + Electron together, with hot reload
 npm start            # build, then run Electron on the built files
 npm run dev:browser  # plain browser only (Ctrl+W etc. will hit Chrome!)
+npm run dist         # build the Windows installer → release/Verbastrum-Setup-x.y.z.exe
 ```
+
+### Installing on Windows
+
+`npm run dist` produces `release/Verbastrum-Setup-0.2.0.exe`. Run it to install
+Verbastrum with a desktop shortcut and a Start menu entry.
+
+- **"Windows protected your PC"** - the app isn't code-signed. Click _More info_ →
+  _Run anyway_. You'll only see this once.
+- **Build fails with "Cannot create symbolic link"** - electron-builder unpacks a
+  tool that contains symlinks. Turn on _Settings → System → For developers →
+  Developer Mode_ (or run the terminal as Administrator) and run `npm run dist` again.
 
 Your drives are real folders:
 
@@ -56,7 +68,11 @@ src/
     Dialog.js       Promise-based prompts: ask / confirm / message
     wsformat.js     Decoder for classic high-bit word processor files
     modes/          One class per screen: render(screen) + handleKey(key)
-      SignOn.js, OpeningMenu.js, Viewer.js, HelpScreen.js, DosPrompt.js
+      SignOn.js, OpeningMenu.js, Editor.js, HelpScreen.js, DosPrompt.js
+  editor/
+    Document.js     Lines with soft/hard returns, wrap, ^B reform, deletes, unerase
+build/
+  icon.ico, icon.png   App icon
 ```
 
 ### The three big ideas
@@ -80,21 +96,44 @@ idle ──^K──► waiting for 2nd key ──(timeout ~1s at help 3+)──�
                                   run command → idle
 ```
 
-### Phase 2 plan: the text buffer
+### The text buffer
 
-- Document = array of **paragraphs** (text between hard returns).
-- Line breaks inside a paragraph are _soft_ and recomputed by word wrap within the
-  margins, so `^B` reflow and the soft/hard return distinction come for free.
-- Cursor kept as `{ para, offset }`; screen position derived from the wrapped layout.
-- Block markers `<B>` / `<K>` stored as positions; column blocks as rectangles.
-- Saving writes the classic format: soft returns as `0x8D 0x0A`, hard as `0x0D 0x0A`,
-  `^Z` at the end - so `wsformat.js` round-trips it.
+- A document is an array of **lines**, each ending in a soft or hard return,
+  exactly as they're stored on disk.
+- Typing at the end of a line word-wraps onto a new soft line. Editing the middle of
+  a paragraph does **not** reflow it - the line grows until you press `^B`, which
+  reforms from the cursor to the end of the paragraph. That's the classic feel.
+- Soft-wrapped lines keep their trailing space, so files round-trip exactly.
+- Cursor is `{ line, col }`; control characters display as two columns (`^B`).
+- Saving writes soft returns as `0x8D 0x0A`, hard as `0x0D 0x0A`, then `^Z`.
+  The previous version is kept as `NAME.BAK`. Nondocument files are plain DOS text.
+
+## Editing keys (Phase 2)
+
+| Keys                   | Action                                                              |
+| ---------------------- | ------------------------------------------------------------------- |
+| `^E ^X ^S ^D` / arrows | Up, down, left, right                                               |
+| `^A ^F`                | Word left / right                                                   |
+| `^R ^C` / PgUp PgDn    | Up / down a screen                                                  |
+| `^W ^Z`                | Scroll up / down a line                                             |
+| `^QS ^QD` / Home End   | Start / end of line                                                 |
+| `^QE ^QX`              | Top / bottom of screen                                              |
+| `^QR ^QC`              | Start / end of document                                             |
+| `^V` / Ins             | Insert on/off                                                       |
+| Enter, `^N`            | Hard return (`^N` leaves the cursor where it is)                    |
+| Backspace, `^G` / Del  | Delete left / delete at cursor                                      |
+| `^T ^Y`                | Delete word right / delete line                                     |
+| `^QY`, `^Q Backspace`  | Delete to end / start of line                                       |
+| `^U`                   | Unerase the last deleted word, line or part-line                    |
+| `^B`                   | Reform paragraph                                                    |
+| Tab                    | Next tab stop                                                       |
+| `^KS ^KD ^KX ^KQ`      | Save and carry on / save and close / save and exit to DOS / abandon |
 
 ## Roadmap
 
 1. ✅ Electron shell, CRT screen, sign-on, Opening Menu, file commands, DOS prompt
-2. Editor core: cursor diamond, insert/overtype, word wrap, `^B` reflow, status line
-3. Prefix menus `^K ^Q ^O ^P` with delayed pop-ups and help levels 0-3
+2. ✅ Editor core: cursor diamond, insert/overtype, word wrap, `^B` reform, saving, Windows installer
+3. Prefix menus `^K ^Q ^O ^P` with delayed pop-ups, help levels 0-3, find and replace
 4. Blocks: mark, copy, move, delete, column blocks, read/write files, unerase
 5. Formatting: margins, tabs, ruler, justification, spacing, page breaks, dot commands
 6. Printing: print effects, headers/footers, page numbers, print preview and output
