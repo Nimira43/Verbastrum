@@ -1,24 +1,73 @@
-// Small prompt engine used by the menus: ask for a line of text,
-// a yes/no answer, or show a message and wait for Esc.
-// Each returns a Promise, so menu commands read like a script:
+// Small prompt engine used by the menus and the editor: ask for a line
+// of text, a yes/no answer, or show a message and wait for Esc.
+// Each returns a Promise, so commands read like a script:
 //   const name = await this.dialog.ask('Document to open?')
+//
+// ask()     resolves to the text, '' (only with allowEmpty) or null if cancelled
+// confirm() resolves to true (Y), false (N) or null (Esc / ^U)
+// message() resolves when Esc, Enter or Space is pressed
 
 import { ATTR } from '../screen/Screen.js'
 
+const HINTS = {
+  file: [
+    '~Enter~ accept   ~^U~ cancel   ~Backspace~ erase   ~^Y~ clear line   ~^R~ recall last',
+    'A drive letter may go first, as in ~B:REPORT.DOC~.  Names follow the',
+    'DOS rule: up to 8 letters, then a dot and up to 3 more.',
+  ],
+  find: [
+    '~Enter~ accept   ~^U~ cancel   ~Backspace~ erase   ~^Y~ clear line   ~^R~ recall last',
+    'Type the text exactly as it appears in your document.',
+  ],
+  options: [
+    '~B~ search backwards     ~G~ whole file      ~U~ ignore upper/lower case',
+    '~W~ whole words only     ~N~ replace without asking',
+    '~a number~ repeats that many times.  Mix them freely, e.g.  ~GUN~  or  ~3W~',
+  ],
+  plain: ['~Enter~ accept   ~^U~ cancel   ~Backspace~ erase'],
+}
+
 export class Dialog {
-  constructor(onChange) {
+  constructor(onChange, getHelpLevel = () => 3) {
     this.active = null
     this.history = {}
     this.onChange = onChange
+    this.getHelpLevel = getHelpLevel
   }
 
   get open() {
     return this.active !== null
   }
 
-  ask(label, { upper = true, max = 64, hint = 'file' } = {}) {
+  // Screen rows the dialog needs below the status line, separator included
+  rows() {
+    const a = this.active
+    if (!a) return 0
+    if (a.type === 'ask' && this.getHelpLevel() > 0) return 7
+    return 4
+  }
+
+  ask(
+    label,
+    {
+      upper = true,
+      max = 64,
+      hint = 'file',
+      allowEmpty = false,
+      initial = '',
+    } = {},
+  ) {
     return new Promise((resolve) => {
-      this.active = { type: 'ask', label, value: '', upper, max, hint, resolve }
+      this.active = {
+        type: 'ask',
+        label,
+        value: initial,
+        upper,
+        max,
+        hint,
+        allowEmpty,
+        resolve,
+      }
       this.onChange()
     })
   }
@@ -55,23 +104,18 @@ export class Dialog {
 
     if (a.type === 'confirm') {
       if (key === 'y' || key === 'Y' || key === '^Y') this.close(true)
-      else if (
-        key === 'n' ||
-        key === 'N' ||
-        key === '^N' ||
-        key === '^U' ||
-        key === 'ESC'
-      )
-        this.close(false)
+      else if (key === 'n' || key === 'N' || key === '^N') this.close(false)
+      else if (key === '^U' || key === 'ESC') this.close(null)
       return
     }
 
     // ask
     if (key === '^U' || key === 'ESC') return this.close(null)
     if (key === 'ENTER') {
-      const v = a.value.trim()
+      const v = a.upper ? a.value.trim() : a.value
       if (v) this.history[a.label] = v
-      return this.close(v || null)
+      if (!v) return this.close(a.allowEmpty ? '' : null)
+      return this.close(v)
     }
     if (key === 'BKSP' || key === '^H' || key === 'LEFT' || key === '^S') {
       a.value = a.value.slice(0, -1)
@@ -90,21 +134,22 @@ export class Dialog {
     }
   }
 
-  // Draws into the menu area, rows top..top+7
+  // Draws below the status line, starting at row top+1
   render(screen, top) {
     const a = this.active
     if (!a) return
 
     if (a.type === 'message') {
       screen.put(1, top + 1, a.text, ATTR.BRIGHT)
-      screen.put(1, top + 3, 'Press Esc to continue.')
+      screen.put(1, top + 2, 'Press Esc to continue.')
       screen.hideCursor()
       return
     }
 
     if (a.type === 'confirm') {
-      screen.put(1, top + 1, a.label + ' (Y/N) ', ATTR.BRIGHT)
-      screen.setCursor(1 + a.label.length + 7, top + 1)
+      const text = a.label + ' (Y/N) '
+      screen.put(1, top + 1, text, ATTR.BRIGHT)
+      screen.setCursor(1 + text.length, top + 1)
       return
     }
 
@@ -113,14 +158,8 @@ export class Dialog {
     screen.put(x, top + 1, a.value)
     screen.setCursor(Math.min(79, x + a.value.length), top + 1)
 
-    const help =
-      a.hint === 'file'
-        ? [
-            '~Enter~ accept   ~^U~ cancel   ~Backspace~ erase   ~^Y~ clear line   ~^R~ recall last',
-            'A drive letter may go first, as in ~B:REPORT.DOC~.  Names follow the',
-            'DOS rule: up to 8 letters, then a dot and up to 3 more.',
-          ]
-        : ['~Enter~ accept   ~^U~ cancel   ~Backspace~ erase']
+    if (this.getHelpLevel() === 0) return
+    const help = HINTS[a.hint] ?? HINTS.plain
     help.forEach((line, i) =>
       screen.putMarked(1, top + 3 + i, line, ATTR.DIM, ATTR.NORMAL),
     )

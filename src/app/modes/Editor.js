@@ -1,6 +1,8 @@
-// The editor. Phase 2: cursor movement, typing, word wrap, ^B reform,
-// deletes and unerase, page-break lines, and the ^K save commands.
-// Phase 3 adds the menus above the ruler and the rest of ^Q / ^O.
+// The editor.
+// Phase 2: cursor movement, typing, word wrap, ^B reform, deletes, unerase,
+//          page-break lines, ^K save commands.
+// Phase 3: main menu and prefix menus with help levels, find & replace,
+//          ^O right margin / centre / ruler / wrap, ^P print codes, ^J help.
 
 import { ATTR, COLS, ROWS } from '../../screen/Screen.js'
 import { Dialog } from '../Dialog.js'
@@ -11,17 +13,24 @@ import {
   visualCol,
   colFromVisual,
 } from '../../editor/Document.js'
+import {
+  MAIN_MENU,
+  PREFIX_MENUS,
+  PRINT_CODES,
+  drawMenu,
+  menuHeight,
+} from '../menus.js'
+import { EDITOR_HELP } from '../helpPages.js'
 import { OpeningMenu } from './OpeningMenu.js'
 import { DosPrompt } from './DosPrompt.js'
 
 const STATUS_ROW = 0
-const RULER_ROW = 1
-const TEXT_TOP = 2
-const TEXT_ROWS = ROWS - TEXT_TOP
 const TEXT_W = COLS - 1 // last column is the flag column
 const FLAG_COL = COLS - 1
 const PAGE_LINES = 55 // 66-line page less top and bottom margins (best guess)
 const HSCROLL_STEP = 20
+const MENU_DELAY = 900 // ms before a prefix menu pops up (best guess)
+const MAIN_MENU_ROWS = menuHeight(MAIN_MENU) + 1 // + separator line
 
 export class Editor {
   constructor(app, { drive, name, kind, bytes, isNew = false }) {
@@ -34,18 +43,52 @@ export class Editor {
       wrap: kind === 'document',
     })
     this.cur = { line: 0, col: 0 }
+    this.prevPos = null // for ^QP
     this.goal = null // remembered visual column for up/down
     this.top = 0 // first display row on screen
     this.hs = 0 // horizontal scroll
     this.insert = true
+    this.showRuler = true
     this.prefix = null
+    this.prefixAt = 0
+    this.prefixShown = false
     this.unerase = ''
-    this.dialog = new Dialog(() => app.redraw())
+    this.lastFind = null
+    this.highlight = null // { line, col, len } while asking about a match
+    this.helpPage = null
+    this.dialog = new Dialog(
+      () => app.redraw(),
+      () => app.state.helpLevel,
+    )
     this.busy = false
   }
 
   get paged() {
     return this.kind === 'document'
+  }
+
+  get helpLevel() {
+    return this.app.state.helpLevel
+  }
+
+  // ---------- screen layout ----------
+
+  get menuArea() {
+    let rows = this.helpLevel === 3 ? MAIN_MENU_ROWS : 0
+    if (this.dialog.open) rows = Math.max(rows, this.dialog.rows())
+    return rows
+  }
+
+  get rulerRow() {
+    return STATUS_ROW + 1 + this.menuArea
+  }
+
+  get textTop() {
+    return this.rulerRow + (this.showRuler ? 1 : 0)
+  }
+
+  get textRows() {
+    return ROWS - this.textTop
   }
 
   // ---------- display rows (lines plus page-break rows) ----------
@@ -66,15 +109,35 @@ export class Editor {
     return this.rowOf(this.doc.count - 1) + 1
   }
 
+  // ---------- timing: pop the prefix menu up after a pause ----------
+
+  tick(time) {
+    if (
+      this.prefix &&
+      !this.prefixShown &&
+      this.helpLevel >= 2 &&
+      time - this.prefixAt >= MENU_DELAY
+    ) {
+      this.prefixShown = true
+      return true
+    }
+    return false
+  }
+
   // ---------- keys ----------
 
   handleKey(key) {
+    if (this.helpPage) {
+      this.helpPage = null
+      return
+    }
     if (this.dialog.open) return this.dialog.handleKey(key)
     if (this.busy) return
 
     if (this.prefix) {
       const p = this.prefix
       this.prefix = null
+      this.prefixShown = false
       if (key === 'ESC') return
       const k =
         key.length === 1
@@ -84,13 +147,17 @@ export class Editor {
             : key.replace(/^\^/, '')
       if (p === '^K') this.kPrefix(k)
       if (p === '^Q') this.qPrefix(k)
-      // ^O and ^P arrive in later phases - the keypress is swallowed
+      if (p === '^O') this.oPrefix(k)
+      if (p === '^P') this.pPrefix(k)
+      if (p === '^J') this.jPrefix(k)
       this.afterMove()
       return
     }
 
-    if (['^K', '^Q', '^O', '^P'].includes(key)) {
+    if (PREFIX_MENUS[key]) {
       this.prefix = key
+      this.prefixAt = performance.now()
+      this.prefixShown = false
       return
     }
 
@@ -178,9 +245,15 @@ export class Editor {
       case '^B':
         this.cur = doc.reform(this.cur)
         break
+      case '^L':
+        if (this.lastFind) this.run(() => this.doFind(this.lastFind, false))
+        break
       case 'TAB':
       case '^I':
         this.tab()
+        break
+      case 'F1':
+        this.helpPage = EDITOR_HELP.M
         break
       default:
         if (key.length === 1 && isStorable(key)) {
@@ -211,17 +284,17 @@ export class Editor {
         this.cur.col = doc.text(this.cur.line).length
         break
       case 'E':
-        this.toScreenEdge(-1)
+        this.jump(() => this.toScreenEdge(-1))
         break
       case 'X':
-        this.toScreenEdge(1)
+        this.jump(() => this.toScreenEdge(1))
         break
       case 'R':
-        this.cur = { line: 0, col: 0 }
+        this.jump(() => (this.cur = { line: 0, col: 0 }))
         break
       case 'C': {
         const last = doc.count - 1
-        this.cur = { line: last, col: doc.text(last).length }
+        this.jump(() => (this.cur = { line: last, col: doc.text(last).length }))
         break
       }
       case 'Y':
@@ -231,6 +304,61 @@ export class Editor {
       case 'H':
         edit(doc.deleteToStart(this.cur))
         break
+      case 'F':
+        this.run(() => this.find(false))
+        break
+      case 'A':
+        this.run(() => this.find(true))
+        break
+      case 'P':
+        if (this.prevPos) {
+          const here = { ...this.cur }
+          this.cur = { ...this.prevPos }
+          this.prevPos = here
+        }
+        break
+      case 'I':
+        this.run(() => this.goTo())
+        break
+    }
+  }
+
+  oPrefix(k) {
+    switch (k) {
+      case 'R':
+        this.run(() => this.setRightMargin())
+        break
+      case 'C':
+        if (this.doc.wrap) {
+          this.doc.centreLine(this.cur.line)
+          this.cur.col = this.doc.text(this.cur.line).length
+        }
+        break
+      case 'T':
+        this.showRuler = !this.showRuler
+        break
+      case 'W':
+        this.doc.wrap = !this.doc.wrap
+        break
+    }
+  }
+
+  pPrefix(k) {
+    const code = PRINT_CODES[k]
+    if (code) this.cur = this.doc.typeChar(this.cur, code, !this.insert)
+  }
+
+  jPrefix(k) {
+    if (k === 'H') this.run(() => this.setHelpLevel())
+    else if (EDITOR_HELP[k]) this.helpPage = EDITOR_HELP[k]
+  }
+
+  // Remember where we were before a long jump, for ^QP
+  jump(fn) {
+    const before = { ...this.cur }
+    fn()
+    if (before.line !== this.cur.line || before.col !== this.cur.col) {
+      this.prevPos = before
     }
   }
 
@@ -293,7 +421,7 @@ export class Editor {
   }
 
   screenMove(dir) {
-    const n = TEXT_ROWS - 1
+    const n = this.textRows - 1
     this.moveLines(dir * n)
     this.top = Math.max(0, Math.min(this.totalRows - 1, this.top + dir * n))
   }
@@ -305,11 +433,11 @@ export class Editor {
     this.top = top
     const row = this.rowOf(this.cur.line)
     if (row < this.top) this.moveLines(1)
-    if (row > this.top + TEXT_ROWS - 1) this.moveLines(-1)
+    if (row > this.top + this.textRows - 1) this.moveLines(-1)
   }
 
   toScreenEdge(dir) {
-    let r = dir < 0 ? this.top : this.top + TEXT_ROWS - 1
+    let r = dir < 0 ? this.top : this.top + this.textRows - 1
     r = Math.min(r, this.totalRows - 1)
     let info = this.rowInfo(r)
     if (info.pageBreak) info = this.rowInfo(r - dir)
@@ -334,15 +462,16 @@ export class Editor {
   afterMove() {
     this.clampCol()
     const row = this.rowOf(this.cur.line)
+    const rows = this.textRows
     if (row < this.top) this.top = row
-    if (row > this.top + TEXT_ROWS - 1) this.top = row - TEXT_ROWS + 1
+    if (row > this.top + rows - 1) this.top = row - rows + 1
 
     const v = visualCol(this.doc.text(this.cur.line), this.cur.col)
     while (v >= this.hs + TEXT_W) this.hs += HSCROLL_STEP
     while (v < this.hs) this.hs = Math.max(0, this.hs - HSCROLL_STEP)
   }
 
-  // ---------- files ----------
+  // ---------- commands that ask questions ----------
 
   async run(fn) {
     this.busy = true
@@ -352,9 +481,183 @@ export class Editor {
       await this.dialog.message(`Disk error: ${err.message ?? err}`)
     } finally {
       this.busy = false
+      this.highlight = null
+      this.afterMove()
       this.app.redraw()
     }
   }
+
+  async setHelpLevel() {
+    const answer = await this.dialog.ask(
+      `Help level is ${this.helpLevel}.  New level (0-3)?`,
+      { hint: 'plain', max: 1 },
+    )
+    if (answer === null) return
+    const n = Number(answer)
+    if (!Number.isInteger(n) || n < 0 || n > 3) {
+      return this.dialog.message('Help level must be 0, 1, 2 or 3.')
+    }
+    this.app.setHelpLevel(n)
+  }
+
+  async setRightMargin() {
+    const v = visualCol(this.doc.text(this.cur.line), this.cur.col) + 1
+    const answer = await this.dialog.ask(
+      `Right margin is ${this.doc.right}.  New right margin (Enter = cursor column ${v})?`,
+      { hint: 'plain', max: 3, allowEmpty: true },
+    )
+    if (answer === null) return
+    const n = answer === '' ? v : Number(answer)
+    if (!Number.isInteger(n) || n < 10 || n > 240) {
+      return this.dialog.message('The right margin must be between 10 and 240.')
+    }
+    this.doc.right = n
+  }
+
+  async goTo() {
+    const answer = await this.dialog.ask(
+      this.paged
+        ? 'Go to page number (or L and a line, e.g. L40)?'
+        : 'Go to line number?',
+      { hint: 'plain', max: 6 },
+    )
+    if (!answer) return
+    let line
+    const m = /^L?(\d+)$/.exec(answer)
+    if (!m) return this.dialog.message('Please type a number.')
+    const n = Number(m[1])
+    if (!this.paged || answer.startsWith('L')) line = n - 1
+    else line = (n - 1) * PAGE_LINES
+    line = Math.max(0, Math.min(this.doc.count - 1, line))
+    this.jump(() => (this.cur = { line, col: 0 }))
+  }
+
+  // ---------- find & replace ----------
+
+  async find(replace) {
+    const findText = await this.dialog.ask('Find?', {
+      upper: false,
+      hint: 'find',
+    })
+    if (findText === null) return
+    let replaceText = null
+    if (replace) {
+      replaceText = await this.dialog.ask('Replace with?', {
+        upper: false,
+        hint: 'find',
+        allowEmpty: true,
+      })
+      if (replaceText === null) return
+    }
+    const options = await this.dialog.ask('Options?', {
+      hint: 'options',
+      allowEmpty: true,
+      max: 10,
+    })
+    if (options === null) return
+    this.lastFind = { findText, replaceText, opts: parseOptions(options) }
+    await this.doFind(this.lastFind, true)
+  }
+
+  async doFind({ findText, replaceText, opts }, first) {
+    const replacing = replaceText !== null
+    let pos = { ...this.cur }
+    if (first && opts.global) {
+      const last = this.doc.count - 1
+      pos = opts.back
+        ? { line: last, col: this.doc.text(last).length }
+        : { line: 0, col: 0 }
+    }
+    const start = { ...this.cur }
+
+    if (!replacing) {
+      let match = null
+      for (let i = 0; i < Math.max(1, opts.count); i++) {
+        const m = this.search(findText, pos, opts)
+        if (!m) break
+        match = m
+        pos = opts.back
+          ? { line: m.line, col: m.col }
+          : { line: m.line, col: m.col + m.len }
+      }
+      if (!match) return this.dialog.message(`Can't find "${findText}".`)
+      this.prevPos = start
+      this.cur = opts.back
+        ? { line: match.line, col: match.col }
+        : { line: match.line, col: match.col + match.len }
+      return
+    }
+
+    // Replace: with G every match, with a number that many, else just one
+    const limit = opts.global ? Infinity : Math.max(1, opts.count)
+    let found = 0
+    let replaced = 0
+    while (found < limit) {
+      const m = this.search(findText, pos, opts)
+      if (!m) break
+      found++
+      let doIt = true
+      if (!opts.noAsk) {
+        this.cur = { line: m.line, col: m.col + m.len }
+        this.highlight = m
+        this.afterMove()
+        doIt = await this.dialog.confirm('Replace this one?')
+        this.highlight = null
+        if (doIt === null) break
+      }
+      if (doIt) {
+        this.doc.replaceAt(m.line, m.col, m.len, replaceText)
+        replaced++
+        pos = opts.back
+          ? { line: m.line, col: m.col }
+          : { line: m.line, col: m.col + replaceText.length }
+      } else {
+        pos = opts.back
+          ? { line: m.line, col: m.col }
+          : { line: m.line, col: m.col + m.len }
+      }
+      this.cur = { ...pos }
+    }
+
+    if (found === 0) return this.dialog.message(`Can't find "${findText}".`)
+    this.prevPos = start
+    if (opts.global || opts.noAsk || limit > 1) {
+      await this.dialog.message(`${replaced} replaced.`)
+    }
+  }
+
+  // Finds the next match from pos. Matches stay within one line.
+  search(text, pos, opts) {
+    const doc = this.doc
+    const norm = (s) => (opts.ignoreCase ? s.toLowerCase() : s)
+    const needle = norm(text)
+    const isWordChar = (c) => /[A-Za-z0-9']/.test(c ?? '')
+    const ok = (hay, i) =>
+      !opts.wholeWords ||
+      (!isWordChar(hay[i - 1]) && !isWordChar(hay[i + needle.length]))
+
+    if (!opts.back) {
+      for (let line = pos.line; line < doc.count; line++) {
+        const hay = norm(doc.text(line))
+        let i = hay.indexOf(needle, line === pos.line ? pos.col : 0)
+        while (i >= 0 && !ok(hay, i)) i = hay.indexOf(needle, i + 1)
+        if (i >= 0) return { line, col: i, len: text.length }
+      }
+    } else {
+      for (let line = pos.line; line >= 0; line--) {
+        const hay = norm(doc.text(line))
+        const limit = line === pos.line ? pos.col - 1 : hay.length
+        if (limit < 0) continue
+        let i = hay.lastIndexOf(needle, limit)
+        while (i >= 0 && !ok(hay, i))
+          i = i > 0 ? hay.lastIndexOf(needle, i - 1) : -1
+        if (i >= 0) return { line, col: i, len: text.length }
+      }
+    }
+    return null
+  }
+
+  // ---------- files ----------
 
   async save(then) {
     const { fs } = this.app
@@ -387,16 +690,49 @@ export class Editor {
   // ---------- drawing ----------
 
   render(screen) {
+    this.afterMove()
     this.renderStatus(screen)
-    this.renderRuler(screen)
+
+    if (this.dialog.open) {
+      this.dialog.render(screen, STATUS_ROW)
+    } else if (this.helpLevel === 3) {
+      drawMenu(screen, STATUS_ROW + 1, MAIN_MENU)
+    }
+    if (this.menuArea > 0) screen.fill(0, this.rulerRow - 1, COLS, '─')
+
+    if (this.showRuler) this.renderRuler(screen)
     this.renderText(screen)
     if (this.dialog.open) {
-      // Prompts take over the top of the screen; the text stays visible below
-      for (let y = 1; y <= 7; y++) screen.clearLine(y)
-      screen.fill(0, 8, COLS, '─')
-      screen.hideCursor()
+      // The dialog owns the cursor while it's open
+      screen.clearLine(STATUS_ROW + 1)
       this.dialog.render(screen, STATUS_ROW)
     }
+
+    if (this.prefix && this.prefixShown) this.renderPrefixMenu(screen)
+    if (this.helpPage) this.renderHelpPage(screen)
+  }
+
+  renderPrefixMenu(screen) {
+    const menu = PREFIX_MENUS[this.prefix]
+    const h = menuHeight(menu, this.prefix)
+    // At help level 3 the prefix menu fills the main menu's space exactly
+    const sepRow = Math.max(h + 1, this.menuArea > 0 ? this.rulerRow - 1 : 0)
+    for (let y = 1; y < sepRow; y++) screen.clearLine(y)
+    drawMenu(screen, 1, menu, { prefix: this.prefix })
+    screen.fill(0, sepRow, COLS, '─')
+    screen.hideCursor()
+  }
+
+  renderHelpPage(screen) {
+    for (let y = 1; y < ROWS; y++) screen.clearLine(y)
+    this.helpPage.forEach((line, i) => screen.putMarked(2, 2 + i, line))
+    screen.put(
+      2,
+      ROWS - 1,
+      'Press any key to go back to your document.',
+      ATTR.DIM,
+    )
+    screen.hideCursor()
   }
 
   renderStatus(screen) {
@@ -411,7 +747,8 @@ export class Editor {
       (this.paged ? `P${page}`.padEnd(6) : ''.padEnd(6)) +
       `L${lineNo}`.padEnd(7) +
       `C${v + 1}`.padEnd(7) +
-      (this.insert ? 'Insert' : '')
+      (this.insert ? 'Insert' : '      ') +
+      (this.paged && !this.doc.wrap ? '  Wrap off' : '')
     screen.put(0, STATUS_ROW, s, ATTR.BRIGHT)
   }
 
@@ -420,18 +757,19 @@ export class Editor {
     let ruler = ''
     for (let x = 0; x < TEXT_W; x++) {
       const v = this.hs + x
-      if (!this.doc.wrap) ruler += v % TAB_WIDTH === 0 ? '!' : '-'
+      if (this.kind !== 'document') ruler += v % TAB_WIDTH === 0 ? '!' : '-'
       else if (v === 0) ruler += 'L'
       else if (v === right - 1) ruler += 'R'
       else if (v < right - 1) ruler += v % TAB_WIDTH === 0 ? '!' : '-'
       else ruler += ' '
     }
-    screen.put(0, RULER_ROW, ruler)
+    screen.put(0, this.rulerRow, ruler)
   }
 
   renderText(screen) {
-    for (let r = 0; r < TEXT_ROWS; r++) {
-      const y = TEXT_TOP + r
+    const top = this.textTop
+    for (let r = 0; r < this.textRows; r++) {
+      const y = top + r
       const info = this.rowInfo(this.top + r)
 
       if (info.pageBreak) {
@@ -442,26 +780,29 @@ export class Editor {
       if (info.line >= this.doc.count) continue
 
       const line = this.doc.lines[info.line]
-      this.drawLine(screen, y, line.text)
+      this.drawLine(screen, y, line.text, info.line)
       let flag = line.hard ? '<' : ' '
-      if (line.text.startsWith('.') && this.doc.wrap) flag = ':'
+      if (line.text.startsWith('.') && this.kind === 'document') flag = ':'
       screen.put(FLAG_COL, y, flag, ATTR.DIM)
     }
 
     const v = visualCol(this.doc.text(this.cur.line), this.cur.col)
-    screen.setCursor(
-      v - this.hs,
-      TEXT_TOP + this.rowOf(this.cur.line) - this.top,
-    )
+    screen.setCursor(v - this.hs, top + this.rowOf(this.cur.line) - this.top)
   }
 
-  // Print control codes (^B bold, ^S underline...) show highlighted
-  drawLine(screen, y, text) {
+  // Print control codes (^B bold, ^S underline...) show highlighted,
+  // as does a find-and-replace match awaiting an answer
+  drawLine(screen, y, text, lineIndex) {
+    const hl = this.highlight?.line === lineIndex ? this.highlight : null
     let v = 0
-    for (const ch of text) {
-      const cells =
-        ch < ' ' ? ['^', String.fromCharCode(ch.charCodeAt(0) + 64)] : [ch]
-      const attr = ch < ' ' ? ATTR.REVERSE : ATTR.NORMAL
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i]
+      const isCode = ch < ' '
+      const cells = isCode
+        ? ['^', String.fromCharCode(ch.charCodeAt(0) + 64)]
+        : [ch]
+      const inMatch = hl && i >= hl.col && i < hl.col + hl.len
+      const attr = isCode || inMatch ? ATTR.REVERSE : ATTR.NORMAL
       for (const c of cells) {
         const x = v - this.hs
         if (x >= 0 && x < TEXT_W) screen.put(x, y, c, attr)
@@ -469,5 +810,18 @@ export class Editor {
       }
       if (v - this.hs >= TEXT_W) break
     }
+  }
+}
+
+function parseOptions(s) {
+  const up = s.toUpperCase()
+  const digits = up.match(/\d+/)
+  return {
+    back: up.includes('B'),
+    global: up.includes('G'),
+    ignoreCase: up.includes('U'),
+    wholeWords: up.includes('W'),
+    noAsk: up.includes('N'),
+    count: digits ? Number(digits[0]) : 1,
   }
 }

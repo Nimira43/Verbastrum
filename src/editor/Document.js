@@ -218,6 +218,23 @@ export class Document {
     return { ...cur }
   }
 
+  // Find & replace: swap len characters at line/col for text
+  replaceAt(line, col, len, text) {
+    const L = this.lines[line]
+    L.text = L.text.slice(0, col) + text + L.text.slice(col + len)
+    this.dirty = true
+  }
+
+  // ^OC: centre the line between the margins
+  centreLine(line) {
+    const L = this.lines[line]
+    const body = L.text.trim()
+    const room = this.right - visualWidth(body)
+    L.text = ' '.repeat(Math.max(0, Math.floor(room / 2))) + body
+    if (!L.hard) L.text += ' '
+    this.dirty = true
+  }
+
   // ---------- ^B: reform the paragraph from the cursor line down ----------
 
   reform(cur) {

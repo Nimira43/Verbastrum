@@ -3,6 +3,15 @@
 
 import { SignOn } from './modes/SignOn.js'
 
+function loadHelpLevel() {
+  try {
+    const n = Number(localStorage.getItem('verbastrum.helpLevel') ?? 3)
+    return Number.isInteger(n) && n >= 0 && n <= 3 ? n : 3
+  } catch {
+    return 3
+  }
+}
+
 export class App {
   constructor({ screen, fs, crt }) {
     this.screen = screen
@@ -10,7 +19,7 @@ export class App {
     this.crt = crt
     this.state = {
       drive: 'A',
-      helpLevel: 3,
+      helpLevel: loadHelpLevel(),
       showDirectory: true,
       files: [],
     }
@@ -52,6 +61,15 @@ export class App {
       this.state.files = []
     }
     this.redraw()
+  }
+
+  setHelpLevel(n) {
+    this.state.helpLevel = n
+    try {
+      localStorage.setItem('verbastrum.helpLevel', String(n))
+    } catch {
+      // not fatal
+    }
   }
 
   quitToHost() {

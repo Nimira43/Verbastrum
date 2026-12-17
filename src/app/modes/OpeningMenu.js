@@ -16,7 +16,10 @@ const DIR_COL_W = 16
 export class OpeningMenu {
   constructor(app) {
     this.app = app
-    this.dialog = new Dialog(() => app.redraw())
+    this.dialog = new Dialog(
+      () => app.redraw(),
+      () => app.state.helpLevel,
+    )
     this.busy = false
   }
 
@@ -107,7 +110,7 @@ export class OpeningMenu {
   async changeDrive() {
     const answer = await this.dialog.ask(
       `Logged drive is ${this.state.drive}:  -  new drive?`,
-      { hint: 'drive' },
+      { hint: 'plain' },
     )
     if (!answer) return
     const d = answer.replace(':', '').trim()
@@ -124,14 +127,14 @@ export class OpeningMenu {
   async setHelpLevel() {
     const answer = await this.dialog.ask(
       `Help level is ${this.state.helpLevel}.  New level (0-3)?`,
-      { hint: 'level', max: 1 },
+      { hint: 'plain', max: 1 },
     )
     if (answer === null) return
     const n = Number(answer)
     if (!Number.isInteger(n) || n < 0 || n > 3) {
       return this.dialog.message('Help level must be 0, 1, 2 or 3.')
     }
-    this.state.helpLevel = n
+    this.app.setHelpLevel(n)
   }
 
   async renameFile() {

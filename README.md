@@ -17,7 +17,7 @@ npm run dist         # build the Windows installer → release/Verbastrum-Setup-
 
 ### Installing on Windows
 
-`npm run dist` produces `release/Verbastrum-Setup-0.2.0.exe`. Run it to install
+`npm run dist` produces `release/Verbastrum-Setup-0.3.0.exe`. Run it to install
 Verbastrum with a desktop shortcut and a Start menu entry.
 
 - **"Windows protected your PC"** - the app isn't code-signed. Click _More info_ →
@@ -66,6 +66,8 @@ src/
   app/
     App.js          Shared state + current mode; routes keys, redraws
     Dialog.js       Promise-based prompts: ask / confirm / message
+    menus.js        Main menu + ^K ^Q ^O ^P ^J menus, print code table
+    helpPages.js    ^J help pages
     wsformat.js     Decoder for classic high-bit word processor files
     modes/          One class per screen: render(screen) + handleKey(key)
       SignOn.js, OpeningMenu.js, Editor.js, HelpScreen.js, DosPrompt.js
@@ -108,32 +110,55 @@ idle ──^K──► waiting for 2nd key ──(timeout ~1s at help 3+)──�
 - Saving writes soft returns as `0x8D 0x0A`, hard as `0x0D 0x0A`, then `^Z`.
   The previous version is kept as `NAME.BAK`. Nondocument files are plain DOS text.
 
-## Editing keys (Phase 2)
+## Editing keys
 
-| Keys                   | Action                                                              |
-| ---------------------- | ------------------------------------------------------------------- |
-| `^E ^X ^S ^D` / arrows | Up, down, left, right                                               |
-| `^A ^F`                | Word left / right                                                   |
-| `^R ^C` / PgUp PgDn    | Up / down a screen                                                  |
-| `^W ^Z`                | Scroll up / down a line                                             |
-| `^QS ^QD` / Home End   | Start / end of line                                                 |
-| `^QE ^QX`              | Top / bottom of screen                                              |
-| `^QR ^QC`              | Start / end of document                                             |
-| `^V` / Ins             | Insert on/off                                                       |
-| Enter, `^N`            | Hard return (`^N` leaves the cursor where it is)                    |
-| Backspace, `^G` / Del  | Delete left / delete at cursor                                      |
-| `^T ^Y`                | Delete word right / delete line                                     |
-| `^QY`, `^Q Backspace`  | Delete to end / start of line                                       |
-| `^U`                   | Unerase the last deleted word, line or part-line                    |
-| `^B`                   | Reform paragraph                                                    |
-| Tab                    | Next tab stop                                                       |
-| `^KS ^KD ^KX ^KQ`      | Save and carry on / save and close / save and exit to DOS / abandon |
+| Keys                          | Action                                                              |
+| ----------------------------- | ------------------------------------------------------------------- |
+| `^E ^X ^S ^D` / arrows        | Up, down, left, right                                               |
+| `^A ^F`                       | Word left / right                                                   |
+| `^R ^C` / PgUp PgDn           | Up / down a screen                                                  |
+| `^W ^Z`                       | Scroll up / down a line                                             |
+| `^QS ^QD` / Home End          | Start / end of line                                                 |
+| `^QE ^QX`                     | Top / bottom of screen                                              |
+| `^QR ^QC`                     | Start / end of document                                             |
+| `^QP`                         | Back to the previous spot                                           |
+| `^QI`                         | Go to a page (or `L40` for line 40)                                 |
+| `^V` / Ins                    | Insert on/off                                                       |
+| Enter, `^N`                   | Hard return (`^N` leaves the cursor where it is)                    |
+| Backspace, `^G` / Del         | Delete left / delete at cursor                                      |
+| `^T ^Y`                       | Delete word right / delete line                                     |
+| `^QY`, `^Q Backspace`         | Delete to end / start of line                                       |
+| `^U`                          | Unerase the last deleted word, line or part-line                    |
+| `^B`                          | Reform paragraph                                                    |
+| Tab                           | Next tab stop                                                       |
+| `^QF`                         | Find                                                                |
+| `^QA`                         | Find and replace                                                    |
+| `^L`                          | Find or replace again                                               |
+| `^OR`                         | Right margin                                                        |
+| `^OC`                         | Centre the line                                                     |
+| `^OT ^OW`                     | Ruler on/off, word wrap on/off                                      |
+| `^PB ^PS ^PY ^PD ^PX ^PT ^PV` | Print codes: bold, underline, italic, double, strike, super, sub    |
+| `^JH`                         | Help level 0-3                                                      |
+| `^JM ^JS ^JR ^JF ^JP`         | Help pages                                                          |
+| `^KS ^KD ^KX ^KQ`             | Save and carry on / save and close / save and exit to DOS / abandon |
+
+### Find options
+
+Typed at the `Options?` prompt, in any combination:
+`B` backwards, `G` whole file, `U` ignore case, `W` whole words, `N` replace without
+asking, and a number to repeat that many times - e.g. `GUN` replaces everywhere
+without asking, ignoring case.
+
+### Help levels
+
+`3` main menu and prefix menus - `2` prefix menus only - `1` no menus - `0` no menus
+and no hints. Prefix menus pop up after a short pause, so fast typists never see them.
 
 ## Roadmap
 
 1. ✅ Electron shell, CRT screen, sign-on, Opening Menu, file commands, DOS prompt
 2. ✅ Editor core: cursor diamond, insert/overtype, word wrap, `^B` reform, saving, Windows installer
-3. Prefix menus `^K ^Q ^O ^P` with delayed pop-ups, help levels 0-3, find and replace
+3. ✅ Main menu, prefix menus with delayed pop-ups, help levels 0-3, find & replace, print codes
 4. Blocks: mark, copy, move, delete, column blocks, read/write files, unerase
 5. Formatting: margins, tabs, ruler, justification, spacing, page breaks, dot commands
 6. Printing: print effects, headers/footers, page numbers, print preview and output
