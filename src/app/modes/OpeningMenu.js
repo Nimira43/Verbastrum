@@ -3,7 +3,13 @@
 
 import { ATTR, COLS } from '../../screen/Screen.js'
 import { Dialog } from '../Dialog.js'
-import { parseFileSpec } from '../../fs/index.js'
+import {
+  askFile,
+  changeDrive,
+  copyFile,
+  deleteFile,
+  renameFile,
+} from '../fileCommands.js'
 import { Editor } from './Editor.js'
 import { HelpScreen } from './HelpScreen.js'
 import { DosPrompt } from './DosPrompt.js'
@@ -25,6 +31,10 @@ export class OpeningMenu {
 
   enter() {
     this.app.refreshDirectory()
+  }
+
+  get ctx() {
+    return { app: this.app, dialog: this.dialog }
   }
 
   get state() {
@@ -76,15 +86,8 @@ export class OpeningMenu {
 
   // ---------- commands ----------
 
-  async askFile(label) {
-    const answer = await this.dialog.ask(label)
-    if (!answer) return null
-    const spec = parseFileSpec(answer, this.state.drive)
-    if (spec.error) {
-      await this.dialog.message(spec.error)
-      return null
-    }
-    return spec
+  askFile(label) {
+    return askFile(this.ctx, label)
   }
 
   async openFile(kind) {
@@ -107,17 +110,8 @@ export class OpeningMenu {
     this.app.setMode(new Editor(this.app, { ...spec, kind, bytes, isNew }))
   }
 
-  async changeDrive() {
-    const answer = await this.dialog.ask(
-      `Logged drive is ${this.state.drive}:  -  new drive?`,
-      { hint: 'plain' },
-    )
-    if (!answer) return
-    const d = answer.replace(':', '').trim()
-    if (!['A', 'B'].includes(d))
-      return this.dialog.message(`Drive ${d}: not ready`)
-    this.state.drive = d
-    await this.app.refreshDirectory()
+  changeDrive() {
+    return changeDrive(this.ctx)
   }
 
   toggleDirectory() {
@@ -137,62 +131,16 @@ export class OpeningMenu {
     this.app.setHelpLevel(n)
   }
 
-  async renameFile() {
-    const from = await this.askFile('File to rename?')
-    if (!from) return
-    const { fs } = this.app
-    if (!(await fs.exists(from.drive, from.name))) {
-      return this.dialog.message(`Can't find ${from.drive}:${from.name}.`)
-    }
-    const to = await this.askFile(`Rename ${from.name} to?`)
-    if (!to) return
-    if (to.drive !== from.drive) {
-      return this.dialog.message(
-        'Rename stays on one drive. Use O to copy across.',
-      )
-    }
-    if (await fs.exists(to.drive, to.name)) {
-      return this.dialog.message(`${to.drive}:${to.name} already exists.`)
-    }
-    await fs.rename(from.drive, from.name, to.name)
-    await this.app.refreshDirectory()
+  renameFile() {
+    return renameFile(this.ctx)
   }
 
-  async copyFile() {
-    const from = await this.askFile('File to copy from?')
-    if (!from) return
-    const { fs } = this.app
-    if (!(await fs.exists(from.drive, from.name))) {
-      return this.dialog.message(`Can't find ${from.drive}:${from.name}.`)
-    }
-    const to = await this.askFile(`Copy ${from.name} to?`)
-    if (!to) return
-    if (to.drive === from.drive && to.name === from.name) {
-      return this.dialog.message("A file can't be copied onto itself.")
-    }
-    if (await fs.exists(to.drive, to.name)) {
-      const ok = await this.dialog.confirm(
-        `${to.drive}:${to.name} exists. Overwrite?`,
-      )
-      if (!ok) return
-    }
-    await fs.copy(from.drive, from.name, to.drive, to.name)
-    await this.app.refreshDirectory()
+  copyFile() {
+    return copyFile(this.ctx)
   }
 
-  async deleteFile() {
-    const spec = await this.askFile('File to delete?')
-    if (!spec) return
-    const { fs } = this.app
-    if (!(await fs.exists(spec.drive, spec.name))) {
-      return this.dialog.message(`Can't find ${spec.drive}:${spec.name}.`)
-    }
-    const ok = await this.dialog.confirm(
-      `Delete ${spec.drive}:${spec.name} for good?`,
-    )
-    if (!ok) return
-    await fs.remove(spec.drive, spec.name)
-    await this.app.refreshDirectory()
+  deleteFile() {
+    return deleteFile(this.ctx)
   }
 
   // ---------- drawing ----------

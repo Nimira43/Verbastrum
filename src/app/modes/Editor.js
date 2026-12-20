@@ -12,7 +12,17 @@ import {
   TAB_WIDTH,
   visualCol,
   colFromVisual,
+  cmpPos,
+  linesToString,
+  stringToLines,
 } from '../../editor/Document.js'
+import {
+  askFile,
+  changeDrive,
+  copyFile,
+  deleteFile,
+  renameFile,
+} from '../fileCommands.js'
 import {
   MAIN_MENU,
   PREFIX_MENUS,
@@ -56,6 +66,8 @@ export class Editor {
     this.lastFind = null
     this.highlight = null // { line, col, len } while asking about a match
     this.helpPage = null
+    this.blockHidden = false
+    this.columnMode = false
     this.dialog = new Dialog(
       () => app.redraw(),
       () => app.state.helpLevel,
@@ -240,7 +252,7 @@ export class Editor {
         edit(doc.deleteLine(this.cur))
         break
       case '^U':
-        if (this.unerase) this.cur = doc.insertString(this.cur, this.unerase)
+        if (this.unerase) doc.insertString(this.cur, this.unerase)
         break
       case '^B':
         this.cur = doc.reform(this.cur)
@@ -264,10 +276,213 @@ export class Editor {
   }
 
   kPrefix(k) {
-    if (k === 'S') this.run(() => this.save('resume'))
-    else if (k === 'D') this.run(() => this.save('done'))
-    else if (k === 'X') this.run(() => this.save('exit'))
-    else if (k === 'Q') this.run(() => this.abandon())
+    const marks = this.doc.marks
+    if (/^[0-9]$/.test(k)) {
+      // Same spot again removes the marker
+      const m = marks[k]
+      const here = this.cur
+      marks[k] =
+        m && m.line === here.line && m.col === here.col ? null : { ...here }
+      return
+    }
+    switch (k) {
+      case 'S':
+        return this.run(() => this.save('resume'))
+      case 'D':
+        return this.run(() => this.save('done'))
+      case 'X':
+        return this.run(() => this.save('exit'))
+      case 'Q':
+        return this.run(() => this.abandon())
+      case 'B':
+        marks.B = { ...this.cur }
+        this.blockHidden = false
+        return
+      case 'K':
+        marks.K = { ...this.cur }
+        this.blockHidden = false
+        return
+      case 'H':
+        this.blockHidden = !this.blockHidden
+        return
+      case 'N':
+        this.columnMode = !this.columnMode
+        return
+      case 'C':
+        return this.run(() => this.blockCopy(false))
+      case 'V':
+        return this.run(() => this.blockCopy(true))
+      case 'Y':
+        return this.run(() => this.blockDelete())
+      case 'W':
+        return this.run(() => this.blockWrite())
+      case 'R':
+        return this.run(() => this.readFile())
+      case 'O':
+        return this.run(() => copyFile(this.fileCtx))
+      case 'E':
+        return this.run(() => renameFile(this.fileCtx))
+      case 'J':
+        return this.run(() => deleteFile(this.fileCtx))
+      case 'L':
+        return this.run(() => changeDrive(this.fileCtx))
+    }
+  }
+
+  get fileCtx() {
+    return {
+      app: this.app,
+      dialog: this.dialog,
+      protect: { drive: this.drive, name: this.name },
+    }
+  }
+
+  // ---------- blocks ----------
+
+  // The marked block, or null. Normal blocks run from <B> up to <K>.
+  get block() {
+    const { B, K } = this.doc.marks
+    if (!B || !K) return null
+    if (this.columnMode) {
+      const b = this.doc.columnBounds()
+      return b.right > b.left ? { column: true, ...b } : null
+    }
+    return cmpPos(B, K) < 0 ? { column: false, begin: B, end: K } : null
+  }
+
+  async needBlock() {
+    const block = this.block
+    if (!block) {
+      await this.dialog.message(
+        this.columnMode
+          ? 'No column block marked. Use ^KB and ^KK at opposite corners.'
+          : 'No block marked. Use ^KB at the start and ^KK at the end.',
+      )
+      return null
+    }
+    if (this.blockHidden) {
+      await this.dialog.message('The block is hidden. Show it again with ^KH.')
+      return null
+    }
+    return block
+  }
+
+  async blockCopy(move) {
+    const block = await this.needBlock()
+    if (!block) return
+    const doc = this.doc
+    const marks = doc.marks
+
+    if (block.column) {
+      const v = visualCol(doc.text(this.cur.line), this.cur.col)
+      const inside =
+        this.cur.line >= block.top &&
+        this.cur.line <= block.bottom &&
+        v >= block.left &&
+        v < block.right
+      if (move && inside) {
+        return this.dialog.message("A block can't be moved inside itself.")
+      }
+      const rows = doc.extractColumn()
+      // Removing first would shift the target, so remember it visually
+      const target = { line: this.cur.line, v }
+      if (move) doc.deleteColumn()
+      const at = {
+        line: target.line,
+        col: colFromVisual(doc.text(target.line), target.v),
+      }
+      const placed = doc.insertColumn(at, rows)
+      marks.B = placed.begin
+      marks.K = placed.end
+      this.cur = { ...placed.begin }
+      return
+    }
+
+    const { begin, end } = block
+    if (move && cmpPos(this.cur, begin) > 0 && cmpPos(this.cur, end) < 0) {
+      return this.dialog.message("A block can't be moved inside itself.")
+    }
+    const text = doc.extract(begin, end)
+    // A marker tracks the cursor through the delete
+    marks._target = { ...this.cur }
+    if (move) doc.deleteRange({ ...begin }, { ...end })
+    const at = { ...marks._target }
+    delete marks._target
+    const after = doc.insertString(at, text)
+    marks.B = at
+    marks.K = after
+    this.cur = { ...at }
+  }
+
+  async blockDelete() {
+    const block = await this.needBlock()
+    if (!block) return
+    const doc = this.doc
+    if (block.column) {
+      this.unerase = ''
+      doc.deleteColumn()
+      this.cur = doc.clampPos({ line: block.top, col: this.cur.col })
+    } else {
+      // The cursor rides along as a temporary marker
+      doc.marks._cur = { ...this.cur }
+      this.unerase = doc.deleteRange({ ...block.begin }, { ...block.end })
+      this.cur = { ...doc.marks._cur }
+      delete doc.marks._cur
+    }
+    doc.marks.B = null
+    doc.marks.K = null
+  }
+
+  async blockWrite() {
+    const block = await this.needBlock()
+    if (!block) return
+    const spec = await askFile(this.fileCtx, 'Write the block to file?')
+    if (!spec) return
+    if (spec.drive === this.drive && spec.name === this.name) {
+      return this.dialog.message(
+        "That's the file you're editing - pick another name.",
+      )
+    }
+    const { fs } = this.app
+    if (await fs.exists(spec.drive, spec.name)) {
+      const ok = await this.dialog.confirm(
+        `${spec.drive}:${spec.name} exists. Overwrite?`,
+      )
+      if (!ok) return
+    }
+    const lines = block.column
+      ? this.doc
+          .extractColumn()
+          .map((text) => ({ text: text.trimEnd(), hard: true }))
+      : stringToLines(this.doc.extract(block.begin, block.end))
+    await fs.write(spec.drive, spec.name, encodeDocument(lines, this.kind))
+  }
+
+  async readFile() {
+    const spec = await askFile(
+      this.fileCtx,
+      'Read which file into the document?',
+    )
+    if (!spec) return
+    const { fs } = this.app
+    if (!(await fs.exists(spec.drive, spec.name))) {
+      return this.dialog.message(`Can't find ${spec.drive}:${spec.name}.`)
+    }
+    const bytes = await fs.read(spec.drive, spec.name)
+    const lines = decodeDocument(bytes)
+    // Keep the file's final return so the text slots in as whole lines
+    let last = bytes.length - 1
+    while (last >= 0 && bytes[last] === 0x1a) last--
+    const endsWithReturn = last >= 0 && (bytes[last] & 0x7f) === 0x0a
+    if (lines.length > 1 && lines[lines.length - 1].text === '') lines.pop()
+    const text = linesToString(lines) + (endsWithReturn ? '\n' : '')
+    const at = { ...this.cur }
+    const after = this.doc.insertString(at, text)
+    // What came in is now the marked block
+    this.columnMode = false
+    this.blockHidden = false
+    this.doc.marks.B = at
+    this.doc.marks.K = after
   }
 
   qPrefix(k) {
@@ -317,6 +532,32 @@ export class Editor {
           this.prevPos = here
         }
         break
+      case 'B':
+      case 'K': {
+        const m = doc.marks[k]
+        if (m) this.jump(() => (this.cur = doc.clampPos(m)))
+        else
+          this.run(() => this.dialog.message(`No ^K${k} marker has been set.`))
+        break
+      }
+      case '0':
+      case '1':
+      case '2':
+      case '3':
+      case '4':
+      case '5':
+      case '6':
+      case '7':
+      case '8':
+      case '9': {
+        const m = doc.marks[k]
+        if (m) this.jump(() => (this.cur = doc.clampPos(m)))
+        else
+          this.run(() =>
+            this.dialog.message(`Marker ${k} isn't set. Use ^K${k} to set it.`),
+          )
+        break
+      }
       case 'I':
         this.run(() => this.goTo())
         break
@@ -466,7 +707,7 @@ export class Editor {
     if (row < this.top) this.top = row
     if (row > this.top + rows - 1) this.top = row - rows + 1
 
-    const v = visualCol(this.doc.text(this.cur.line), this.cur.col)
+    const v = this.cursorVisual()
     while (v >= this.hs + TEXT_W) this.hs += HSCROLL_STEP
     while (v < this.hs) this.hs = Math.max(0, this.hs - HSCROLL_STEP)
   }
@@ -748,6 +989,7 @@ export class Editor {
       `L${lineNo}`.padEnd(7) +
       `C${v + 1}`.padEnd(7) +
       (this.insert ? 'Insert' : '      ') +
+      (this.columnMode ? '  Column' : '') +
       (this.paged && !this.doc.wrap ? '  Wrap off' : '')
     screen.put(0, STATUS_ROW, s, ATTR.BRIGHT)
   }
@@ -780,36 +1022,93 @@ export class Editor {
       if (info.line >= this.doc.count) continue
 
       const line = this.doc.lines[info.line]
-      this.drawLine(screen, y, line.text, info.line)
+      for (const cell of this.lineCells(info.line).cells) {
+        const x = cell.v - this.hs
+        if (x >= 0 && x < TEXT_W) screen.put(x, y, cell.ch, cell.attr)
+      }
       let flag = line.hard ? '<' : ' '
       if (line.text.startsWith('.') && this.kind === 'document') flag = ':'
       screen.put(FLAG_COL, y, flag, ATTR.DIM)
     }
 
-    const v = visualCol(this.doc.text(this.cur.line), this.cur.col)
+    const v = this.cursorVisual()
     screen.setCursor(v - this.hs, top + this.rowOf(this.cur.line) - this.top)
   }
 
-  // Print control codes (^B bold, ^S underline...) show highlighted,
-  // as does a find-and-replace match awaiting an answer
-  drawLine(screen, y, text, lineIndex) {
+  // Screen column of the cursor, allowing for markers shown inline
+  cursorVisual() {
+    return this.lineCells(this.cur.line).colToVisual[this.cur.col] ?? 0
+  }
+
+  // Markers that appear inline on the screen, as <B>, <K> or <1>.
+  // <B> and <K> show while the block is incomplete or hidden; once a
+  // block is marked the text itself is highlighted instead.
+  visibleMarks() {
+    const out = []
+    const { marks } = this.doc
+    const showBK = !this.block || this.blockHidden
+    for (const [name, m] of Object.entries(marks)) {
+      if (!m || name.startsWith('_')) continue
+      if ((name === 'B' || name === 'K') && !showBK) continue
+      out.push({ name, ...m })
+    }
+    return out
+  }
+
+  // Builds the screen cells for one line: text, print codes, markers and
+  // highlighting, plus a map from character index to screen column.
+  lineCells(lineIndex) {
+    const text = this.doc.text(lineIndex)
+    const marks = this.visibleMarks()
+      .filter((m) => m.line === lineIndex)
+      .sort((a, b) => a.col - b.col || (a.name === 'B' ? -1 : 1))
     const hl = this.highlight?.line === lineIndex ? this.highlight : null
-    let v = 0
-    for (let i = 0; i < text.length; i++) {
+    const block = this.blockHidden ? null : this.block
+
+    let inBlock = () => false
+    if (block && !block.column) {
+      inBlock = (i) =>
+        cmpPos({ line: lineIndex, col: i }, block.begin) >= 0 &&
+        cmpPos({ line: lineIndex, col: i }, block.end) < 0
+    } else if (block && block.column) {
+      inBlock = (i, tv) =>
+        lineIndex >= block.top &&
+        lineIndex <= block.bottom &&
+        tv >= block.left &&
+        tv < block.right
+    }
+
+    const cells = []
+    const colToVisual = []
+    let v = 0 // screen column
+    let tv = 0 // text-only visual column (for column blocks)
+    let mi = 0
+    for (let i = 0; i <= text.length; i++) {
+      while (mi < marks.length && marks[mi].col === i) {
+        for (const ch of `<${marks[mi].name}>`) {
+          cells.push({ ch, v: v++, attr: ATTR.BRIGHT | ATTR.REVERSE })
+        }
+        mi++
+      }
+      colToVisual[i] = v
+      if (i === text.length) break
       const ch = text[i]
       const isCode = ch < ' '
-      const cells = isCode
+      const inMatch = hl && i >= hl.col && i < hl.col + hl.len
+      const selected = inBlock(i, tv)
+      let attr = ATTR.NORMAL
+      if (selected) attr = ATTR.REVERSE
+      if (isCode || inMatch)
+        attr = selected ? ATTR.NORMAL | ATTR.BRIGHT : ATTR.REVERSE
+      const glyphs = isCode
         ? ['^', String.fromCharCode(ch.charCodeAt(0) + 64)]
         : [ch]
-      const inMatch = hl && i >= hl.col && i < hl.col + hl.len
-      const attr = isCode || inMatch ? ATTR.REVERSE : ATTR.NORMAL
-      for (const c of cells) {
-        const x = v - this.hs
-        if (x >= 0 && x < TEXT_W) screen.put(x, y, c, attr)
-        v++
+      for (const g of glyphs) {
+        cells.push({ ch: g, v: v++, attr })
+        tv++
       }
-      if (v - this.hs >= TEXT_W) break
     }
+    return { cells, colToVisual }
   }
 }
 
