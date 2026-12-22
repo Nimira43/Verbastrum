@@ -50,7 +50,7 @@ export function decodeDocument(bytes) {
       continue
     }
     if (raw === 0xa0) {
-      text += ' '
+      text += '\u00a0' // soft space from justification
       continue
     }
     if (b === 0x1f) {
@@ -81,6 +81,7 @@ export function encodeDocument(lines, kind = 'document') {
     for (const ch of line.text) {
       const c = ch.charCodeAt(0)
       if (c < 0x80) out.push(c)
+      else if (ch === '\u00a0') out.push(0xa0)
       else out.push(CP437_ENCODE.get(ch) ?? 0x3f)
     }
     const isFinalEmpty = i === last && line.text === ''

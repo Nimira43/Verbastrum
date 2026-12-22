@@ -149,9 +149,9 @@ export const PREFIX_MENUS = {
         items: [
           ['R', 'right margin'],
           ['C', 'centre the line'],
-          ['L', 'left margin', 'later'],
-          ['X', 'release margins', 'later'],
-          ['G', 'indent paragraph', 'later'],
+          ['L', 'left margin'],
+          ['X', 'margin release'],
+          ['G', 'indent to tab'],
         ],
       },
       {
@@ -159,15 +159,15 @@ export const PREFIX_MENUS = {
         items: [
           ['T', 'ruler on/off'],
           ['W', 'word wrap on/off'],
-          ['D', 'hide print codes', 'later'],
+          ['D', 'codes show/hide'],
           ['P', 'page preview', 'later'],
         ],
       },
       {
         head: 'Layout',
         items: [
-          ['J', 'justify on/off', 'later'],
-          ['S', 'line spacing', 'later'],
+          ['J', 'justify on/off'],
+          ['S', 'line spacing'],
           ['H', 'hyphen help', 'later'],
         ],
       },
@@ -214,6 +214,7 @@ export const PREFIX_MENUS = {
           ['F', 'the flag column'],
           ['P', 'print codes'],
           ['B', 'blocks'],
+          ['D', 'dot commands'],
         ],
       },
     ],

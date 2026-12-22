@@ -1,0 +1,751 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Verbastrum Release 4.0 - Reference Card</title>
+    <style>
+      @font-face {
+        font-family: 'VT323';
+        src: url('vt323.woff2') format('woff2');
+      }
+      @page {
+        size: A4 landscape;
+        margin: 0;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: 'DejaVu Sans Condensed', 'Arial Narrow', sans-serif;
+        color: #2a1d0c;
+        background: #fff;
+      }
+      .page {
+        width: 297mm;
+        height: 210mm;
+        padding: 9mm 10mm 8mm;
+        background: #f6eedc;
+        position: relative;
+        page-break-after: always;
+        overflow: hidden;
+      }
+      .page:last-child {
+        page-break-after: auto;
+      }
+      .band {
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 4mm;
+        background: repeating-linear-gradient(
+          90deg,
+          #c9780e 0 22mm,
+          #8c4f06 22mm 24mm
+        );
+      }
+      .band.top {
+        top: 0;
+      }
+      .band.bottom {
+        bottom: 0;
+      }
+      header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        border-bottom: 1.2mm solid #2a1d0c;
+        padding-bottom: 1.5mm;
+        margin-bottom: 3mm;
+      }
+      .logo {
+        font-family: 'VT323', monospace;
+        font-size: 30pt;
+        letter-spacing: 3pt;
+        line-height: 1;
+      }
+      .logo .star {
+        color: #c9780e;
+      }
+      .sub {
+        font-family: 'VT323', monospace;
+        font-size: 15pt;
+        color: #8c4f06;
+      }
+      .cols {
+        column-count: 4;
+        column-gap: 6mm;
+        column-rule: 0.3mm dotted #b99a6a;
+        column-fill: balance;
+      }
+      section {
+        break-inside: avoid;
+        margin-bottom: 4mm;
+      }
+      h2 {
+        font-family: 'VT323', monospace;
+        font-weight: normal;
+        font-size: 18pt;
+        margin: 0 0 1.2mm;
+        padding: 0.3mm 2mm;
+        background: #2a1d0c;
+        color: #f6c56a;
+        letter-spacing: 1pt;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 9.6pt;
+      }
+      td {
+        padding: 0.55mm 0.5mm;
+        vertical-align: top;
+        border-bottom: 0.2mm solid #e2d3b4;
+      }
+      td.k {
+        font-family: 'DejaVu Sans Mono', monospace;
+        font-weight: bold;
+        white-space: nowrap;
+        width: 26mm;
+        color: #6b3a02;
+      }
+      p.note {
+        font-size: 8.8pt;
+        margin: 1mm 0 0;
+        line-height: 1.3;
+      }
+      .tip {
+        background: #fff7e3;
+        border: 0.4mm solid #c9780e;
+        padding: 1.5mm 2mm;
+        font-size: 9pt;
+        line-height: 1.4;
+      }
+      .diamond {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        grid-template-rows: repeat(3, auto);
+        gap: 1mm;
+        margin: 2mm 0 1.5mm;
+        text-align: center;
+      }
+      .key {
+        border: 0.4mm solid #2a1d0c;
+        border-radius: 1.2mm;
+        background: #fff7e3;
+        box-shadow: 0 0.6mm 0 #8c4f06;
+        padding: 0.8mm 0 0.5mm;
+        font-family: 'DejaVu Sans Mono', monospace;
+        font-weight: bold;
+        font-size: 11pt;
+        color: #6b3a02;
+      }
+      .key small {
+        display: block;
+        font-family: 'DejaVu Sans Condensed', sans-serif;
+        font-weight: normal;
+        font-size: 7pt;
+        color: #2a1d0c;
+      }
+      footer {
+        position: absolute;
+        bottom: 6mm;
+        left: 10mm;
+        right: 10mm;
+        display: flex;
+        justify-content: space-between;
+        font-size: 7.5pt;
+        color: #8c6a3a;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- ======================= SIDE ONE ======================= -->
+    <div class="page">
+      <div class="band top"></div>
+      <header>
+        <div class="logo">VERBASTRUM<span class="star"> ✦</span></div>
+        <div class="sub">
+          Release 4.0 · Quick Reference · Side One - Editing
+        </div>
+      </header>
+
+      <div class="cols">
+        <section>
+          <h2>THE CURSOR DIAMOND</h2>
+          <div class="diamond">
+            <div></div>
+            <div></div>
+            <div class="key">^E<small>up</small></div>
+            <div></div>
+            <div></div>
+            <div class="key">^A<small>word left</small></div>
+            <div class="key">^S<small>left</small></div>
+            <div></div>
+            <div class="key">^D<small>right</small></div>
+            <div class="key">^F<small>word right</small></div>
+            <div></div>
+            <div></div>
+            <div class="key">^X<small>down</small></div>
+            <div></div>
+            <div></div>
+          </div>
+          <p class="note">
+            Hold Ctrl, keep your left hand on the home row. The arrow keys work
+            too, if you must.
+          </p>
+        </section>
+
+        <section>
+          <h2>MOVING &amp; SCROLLING</h2>
+          <table>
+            <tr>
+              <td class="k">^R ^C</td>
+              <td>Up / down a screen (PgUp, PgDn)</td>
+            </tr>
+            <tr>
+              <td class="k">^W ^Z</td>
+              <td>Scroll a line up / down</td>
+            </tr>
+            <tr>
+              <td class="k">^QS ^QD</td>
+              <td>Start / end of line (Home, End)</td>
+            </tr>
+            <tr>
+              <td class="k">^QE ^QX</td>
+              <td>Top / foot of the screen</td>
+            </tr>
+            <tr>
+              <td class="k">^QR ^QC</td>
+              <td>Start / end of the file</td>
+            </tr>
+            <tr>
+              <td class="k">^QP</td>
+              <td>Back to where you were</td>
+            </tr>
+            <tr>
+              <td class="k">^QI</td>
+              <td>Go to a page (L40 = line 40)</td>
+            </tr>
+          </table>
+        </section>
+
+        <section>
+          <h2>TYPING</h2>
+          <table>
+            <tr>
+              <td class="k">^V</td>
+              <td>Insert on / off (Ins)</td>
+            </tr>
+            <tr>
+              <td class="k">Enter</td>
+              <td>Hard return - ends a paragraph</td>
+            </tr>
+            <tr>
+              <td class="k">^N</td>
+              <td>Split the line, cursor stays put</td>
+            </tr>
+            <tr>
+              <td class="k">^I</td>
+              <td>Tab to the next stop (Tab)</td>
+            </tr>
+            <tr>
+              <td class="k">^B</td>
+              <td>Reform the paragraph</td>
+            </tr>
+          </table>
+          <p class="note">
+            Edit in the middle of a paragraph and the line simply grows. Press
+            ^B to tidy it up.
+          </p>
+        </section>
+
+        <section>
+          <h2>DELETING</h2>
+          <table>
+            <tr>
+              <td class="k">^G</td>
+              <td>Character under the cursor (Del)</td>
+            </tr>
+            <tr>
+              <td class="k">Backspace</td>
+              <td>Character to the left</td>
+            </tr>
+            <tr>
+              <td class="k">^T</td>
+              <td>Word to the right</td>
+            </tr>
+            <tr>
+              <td class="k">^Y</td>
+              <td>The whole line</td>
+            </tr>
+            <tr>
+              <td class="k">^QY</td>
+              <td>From the cursor to the line's end</td>
+            </tr>
+            <tr>
+              <td class="k">^Q Bksp</td>
+              <td>From the line's start to the cursor</td>
+            </tr>
+            <tr>
+              <td class="k">^U</td>
+              <td>Unerase - put back the last deletion</td>
+            </tr>
+          </table>
+        </section>
+
+        <section>
+          <h2>FIND &amp; REPLACE</h2>
+          <table>
+            <tr>
+              <td class="k">^QF</td>
+              <td>Find</td>
+            </tr>
+            <tr>
+              <td class="k">^QA</td>
+              <td>Find and replace</td>
+            </tr>
+            <tr>
+              <td class="k">^L</td>
+              <td>Do it again</td>
+            </tr>
+          </table>
+          <p class="note"><b>Options</b>, in any mix:</p>
+          <table>
+            <tr>
+              <td class="k">B</td>
+              <td>Search backwards</td>
+            </tr>
+            <tr>
+              <td class="k">G</td>
+              <td>The whole file</td>
+            </tr>
+            <tr>
+              <td class="k">U</td>
+              <td>Ignore upper / lower case</td>
+            </tr>
+            <tr>
+              <td class="k">W</td>
+              <td>Whole words only</td>
+            </tr>
+            <tr>
+              <td class="k">N</td>
+              <td>Replace without asking</td>
+            </tr>
+            <tr>
+              <td class="k">3</td>
+              <td>Repeat that many times</td>
+            </tr>
+          </table>
+          <p class="note">
+            e.g. <b>GWU</b> changes every whole word, any case, asking each
+            time.
+          </p>
+        </section>
+
+        <section>
+          <h2>BLOCKS</h2>
+          <table>
+            <tr>
+              <td class="k">^KB ^KK</td>
+              <td>Mark the start / end</td>
+            </tr>
+            <tr>
+              <td class="k">^KC</td>
+              <td>Copy the block to the cursor</td>
+            </tr>
+            <tr>
+              <td class="k">^KV</td>
+              <td>Move the block to the cursor</td>
+            </tr>
+            <tr>
+              <td class="k">^KY</td>
+              <td>Delete the block (^U undoes it)</td>
+            </tr>
+            <tr>
+              <td class="k">^KH</td>
+              <td>Hide / show the block</td>
+            </tr>
+            <tr>
+              <td class="k">^KN</td>
+              <td>Column mode on / off</td>
+            </tr>
+            <tr>
+              <td class="k">^KW</td>
+              <td>Write the block to a file</td>
+            </tr>
+            <tr>
+              <td class="k">^KR</td>
+              <td>Read a file in at the cursor</td>
+            </tr>
+            <tr>
+              <td class="k">^QB ^QK</td>
+              <td>Jump to the block's start / end</td>
+            </tr>
+          </table>
+        </section>
+
+        <section>
+          <h2>PLACE MARKERS</h2>
+          <table>
+            <tr>
+              <td class="k">^K0 - ^K9</td>
+              <td>Drop marker 0-9 here (again to remove)</td>
+            </tr>
+            <tr>
+              <td class="k">^Q0 - ^Q9</td>
+              <td>Jump to that marker</td>
+            </tr>
+          </table>
+        </section>
+
+        <section>
+          <h2>SAVING &amp; FILES</h2>
+          <table>
+            <tr>
+              <td class="k">^KS</td>
+              <td>Save and carry on</td>
+            </tr>
+            <tr>
+              <td class="k">^KD</td>
+              <td>Save and close</td>
+            </tr>
+            <tr>
+              <td class="k">^KX</td>
+              <td>Save and exit to DOS</td>
+            </tr>
+            <tr>
+              <td class="k">^KQ</td>
+              <td>Abandon without saving</td>
+            </tr>
+            <tr>
+              <td class="k">^KO ^KE ^KJ</td>
+              <td>Copy / rename / delete a file</td>
+            </tr>
+            <tr>
+              <td class="k">^KL</td>
+              <td>Change the logged drive</td>
+            </tr>
+          </table>
+          <p class="note">Each save keeps the last version as NAME.BAK.</p>
+        </section>
+      </div>
+
+      <footer>
+        <span
+          >Verbastrum - an independent homage to the word processors of
+          1987</span
+        >
+        <span>Keep this card by your keyboard</span>
+      </footer>
+      <div class="band bottom"></div>
+    </div>
+
+    <!-- ======================= SIDE TWO ======================= -->
+    <div class="page">
+      <div class="band top"></div>
+      <header>
+        <div class="logo">VERBASTRUM<span class="star"> ✦</span></div>
+        <div class="sub">
+          Release 4.0 · Quick Reference · Side Two - Layout &amp; Menus
+        </div>
+      </header>
+
+      <div class="cols">
+        <section>
+          <h2>THE OPENING MENU</h2>
+          <table>
+            <tr>
+              <td class="k">D</td>
+              <td>Open a document</td>
+            </tr>
+            <tr>
+              <td class="k">N</td>
+              <td>Open a nondocument (plain text)</td>
+            </tr>
+            <tr>
+              <td class="k">L</td>
+              <td>Change the logged drive</td>
+            </tr>
+            <tr>
+              <td class="k">F</td>
+              <td>Directory on / off</td>
+            </tr>
+            <tr>
+              <td class="k">H</td>
+              <td>Set the help level</td>
+            </tr>
+            <tr>
+              <td class="k">O E Y</td>
+              <td>Copy / rename / delete a file</td>
+            </tr>
+            <tr>
+              <td class="k">J</td>
+              <td>Help</td>
+            </tr>
+            <tr>
+              <td class="k">X</td>
+              <td>Exit to DOS</td>
+            </tr>
+          </table>
+          <p class="note">
+            Drives A: and B: are folders in Documents\Verbastrum. Names follow
+            the 8.3 rule: LETTER.DOC, B:CHAPTER1.TXT.
+          </p>
+        </section>
+
+        <section>
+          <h2>THE MENUS</h2>
+          <table>
+            <tr>
+              <td class="k">^K</td>
+              <td>Blocks, saving and files</td>
+            </tr>
+            <tr>
+              <td class="k">^Q</td>
+              <td>Quick moves and find</td>
+            </tr>
+            <tr>
+              <td class="k">^O</td>
+              <td>On-screen format</td>
+            </tr>
+            <tr>
+              <td class="k">^P</td>
+              <td>Print codes</td>
+            </tr>
+            <tr>
+              <td class="k">^J</td>
+              <td>Help pages</td>
+            </tr>
+          </table>
+          <p class="note">
+            Press a prefix and pause: its menu appears. Know the next key? Just
+            keep typing.
+          </p>
+        </section>
+
+        <section>
+          <h2>HELP LEVELS · ^JH</h2>
+          <table>
+            <tr>
+              <td class="k">3</td>
+              <td>Main menu and prefix menus</td>
+            </tr>
+            <tr>
+              <td class="k">2</td>
+              <td>Prefix menus only</td>
+            </tr>
+            <tr>
+              <td class="k">1</td>
+              <td>No menus</td>
+            </tr>
+            <tr>
+              <td class="k">0</td>
+              <td>No menus, no prompt hints</td>
+            </tr>
+          </table>
+        </section>
+
+        <section>
+          <h2>ON-SCREEN FORMAT</h2>
+          <table>
+            <tr>
+              <td class="k">^OL ^OR</td>
+              <td>Left / right margin</td>
+            </tr>
+            <tr>
+              <td class="k">^OX</td>
+              <td>Release the margins for a line</td>
+            </tr>
+            <tr>
+              <td class="k">^OG</td>
+              <td>Indent wrapped lines to the next tab</td>
+            </tr>
+            <tr>
+              <td class="k">^OC</td>
+              <td>Centre the line</td>
+            </tr>
+            <tr>
+              <td class="k">^OJ</td>
+              <td>Justify on / off</td>
+            </tr>
+            <tr>
+              <td class="k">^OS</td>
+              <td>Line spacing 1-9</td>
+            </tr>
+            <tr>
+              <td class="k">^OW</td>
+              <td>Word wrap on / off</td>
+            </tr>
+            <tr>
+              <td class="k">^OT</td>
+              <td>Ruler on / off</td>
+            </tr>
+            <tr>
+              <td class="k">^OD</td>
+              <td>Show / hide print codes</td>
+            </tr>
+          </table>
+        </section>
+
+        <section>
+          <h2>PRINT CODES · ^P</h2>
+          <table>
+            <tr>
+              <td class="k">^PB</td>
+              <td>Bold</td>
+            </tr>
+            <tr>
+              <td class="k">^PS</td>
+              <td>Underline</td>
+            </tr>
+            <tr>
+              <td class="k">^PY</td>
+              <td>Italic</td>
+            </tr>
+            <tr>
+              <td class="k">^PD</td>
+              <td>Double strike</td>
+            </tr>
+            <tr>
+              <td class="k">^PX</td>
+              <td>Strike out</td>
+            </tr>
+            <tr>
+              <td class="k">^PT ^PV</td>
+              <td>Superscript / subscript</td>
+            </tr>
+          </table>
+          <p class="note">
+            Use them in pairs: one to switch on, one to switch off.
+          </p>
+        </section>
+
+        <section>
+          <h2>DOT COMMANDS</h2>
+          <table>
+            <tr>
+              <td class="k">.pa</td>
+              <td>New page</td>
+            </tr>
+            <tr>
+              <td class="k">.cp 5</td>
+              <td>New page unless 5 lines fit</td>
+            </tr>
+            <tr>
+              <td class="k">.pl 66</td>
+              <td>Page length</td>
+            </tr>
+            <tr>
+              <td class="k">.mt 3 .mb 8</td>
+              <td>Top / bottom margin</td>
+            </tr>
+            <tr>
+              <td class="k">.pn 3</td>
+              <td>Number the next page 3</td>
+            </tr>
+            <tr>
+              <td class="k">.ls 2</td>
+              <td>Line spacing from here</td>
+            </tr>
+            <tr>
+              <td class="k">.lm 10 .rm 60</td>
+              <td>Margins from here</td>
+            </tr>
+            <tr>
+              <td class="k">.he .fo</td>
+              <td>Page header / footer</td>
+            </tr>
+            <tr>
+              <td class="k">.op</td>
+              <td>No page numbers</td>
+            </tr>
+            <tr>
+              <td class="k">..</td>
+              <td>A comment - never printed</td>
+            </tr>
+          </table>
+          <p class="note">
+            Type them at column 1. They take no room on the page.
+          </p>
+        </section>
+
+        <section>
+          <h2>THE SCREEN</h2>
+          <table>
+            <tr>
+              <td class="k">P3 L12 C34</td>
+              <td>Page, line, column</td>
+            </tr>
+            <tr>
+              <td class="k">L - ! - R</td>
+              <td>Ruler: margins and tab stops</td>
+            </tr>
+            <tr>
+              <td class="k">V</td>
+              <td>Ruler: the ^OG indent</td>
+            </tr>
+          </table>
+          <p class="note"><b>Flag column</b> (far right):</p>
+          <table>
+            <tr>
+              <td class="k">&lt;</td>
+              <td>Hard return</td>
+            </tr>
+            <tr>
+              <td class="k">(blank)</td>
+              <td>Soft return - ^B can reform it</td>
+            </tr>
+            <tr>
+              <td class="k">:</td>
+              <td>Dot command</td>
+            </tr>
+            <tr>
+              <td class="k">?</td>
+              <td>Dot command not understood</td>
+            </tr>
+            <tr>
+              <td class="k">P</td>
+              <td>End of a page</td>
+            </tr>
+          </table>
+        </section>
+
+        <section>
+          <h2>THE MONITOR</h2>
+          <table>
+            <tr>
+              <td class="k">Alt+P</td>
+              <td>Amber, green or white phosphor</td>
+            </tr>
+            <tr>
+              <td class="k">Alt+C</td>
+              <td>Curved or flat glass</td>
+            </tr>
+            <tr>
+              <td class="k">F11</td>
+              <td>Full screen</td>
+            </tr>
+          </table>
+        </section>
+
+        <section>
+          <div class="tip">
+            <b>At the A&gt; prompt</b><br />
+            VS starts Verbastrum · DIR lists files · A: or B: changes drive ·
+            INSTALL feeds in the program disks again · EXIT closes the window.
+          </div>
+        </section>
+      </div>
+
+      <footer>
+        <span
+          >Verbastrum - an independent homage to the word processors of
+          1987</span
+        >
+        <span>Copyright (c) 2026 Nick</span>
+      </footer>
+      <div class="band bottom"></div>
+    </div>
+  </body>
+</html>

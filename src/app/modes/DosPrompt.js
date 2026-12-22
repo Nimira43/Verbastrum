@@ -4,10 +4,12 @@
 //   A: B:  change drive
 //   CLS    clear the screen
 //   VER    version
+//   INSTALL  run the installation again, for old times' sake
 //   EXIT   close the Verbastrum window
 
 import { ROWS, COLS } from '../../screen/Screen.js'
 import { SignOn } from './SignOn.js'
+import { Install } from './Install.js'
 
 export class DosPrompt {
   constructor(app) {
@@ -49,6 +51,7 @@ export class DosPrompt {
     if (word === '') return
     if (word === 'VS')
       return this.app.setMode(new SignOn(this.app, { skipPrompt: true }))
+    if (word === 'INSTALL') return this.app.setMode(new Install(this.app))
     if (word === 'CLS') {
       this.out = []
       return

@@ -2,6 +2,7 @@
 // "mode" (a screen that draws itself and handles keys).
 
 import { SignOn } from './modes/SignOn.js'
+import { Install, needsInstall } from './modes/Install.js'
 
 function loadHelpLevel() {
   try {
@@ -24,7 +25,7 @@ export class App {
       files: [],
     }
     this.mode = null
-    this.setMode(new SignOn(this))
+    this.setMode(needsInstall() ? new Install(this) : new SignOn(this))
   }
 
   setMode(mode) {

@@ -15,7 +15,10 @@ import {
   cmpPos,
   linesToString,
   stringToLines,
+  setCodeWidth,
+  SOFT_SPACE,
 } from '../../editor/Document.js'
+import { paginate, dotCommand, KNOWN_DOTS } from '../../editor/layout.js'
 import {
   askFile,
   changeDrive,
@@ -37,7 +40,6 @@ import { DosPrompt } from './DosPrompt.js'
 const STATUS_ROW = 0
 const TEXT_W = COLS - 1 // last column is the flag column
 const FLAG_COL = COLS - 1
-const PAGE_LINES = 55 // 66-line page less top and bottom margins (best guess)
 const HSCROLL_STEP = 20
 const MENU_DELAY = 900 // ms before a prefix menu pops up (best guess)
 const MAIN_MENU_ROWS = menuHeight(MAIN_MENU) + 1 // + separator line
@@ -67,6 +69,8 @@ export class Editor {
     this.highlight = null // { line, col, len } while asking about a match
     this.helpPage = null
     this.blockHidden = false
+    this.showCodes = true
+    setCodeWidth(2)
     this.columnMode = false
     this.dialog = new Dialog(
       () => app.redraw(),
@@ -105,20 +109,20 @@ export class Editor {
 
   // ---------- display rows (lines plus page-break rows) ----------
 
+  get layout() {
+    return paginate(this.doc, this.paged)
+  }
+
   rowOf(line) {
-    return this.paged ? line + Math.floor(line / PAGE_LINES) : line
+    return this.layout.rowOfLine[line] ?? line
   }
 
   rowInfo(r) {
-    if (!this.paged) return { line: r }
-    const block = Math.floor(r / (PAGE_LINES + 1))
-    const within = r % (PAGE_LINES + 1)
-    if (within === PAGE_LINES) return { pageBreak: block + 2 }
-    return { line: block * PAGE_LINES + within }
+    return this.layout.rows[r] ?? { line: this.doc.count + r }
   }
 
   get totalRows() {
-    return this.rowOf(this.doc.count - 1) + 1
+    return this.layout.rows.length
   }
 
   // ---------- timing: pop the prefix menu up after a pause ----------
@@ -269,6 +273,20 @@ export class Editor {
         break
       default:
         if (key.length === 1 && isStorable(key)) {
+          // The first character on an empty line starts at the left
+          // margin - unless it's a full stop, which begins a dot command
+          const { left } = doc.marginsAt(this.cur.line)
+          if (
+            this.paged &&
+            doc.wrap &&
+            left > 0 &&
+            key !== '.' &&
+            this.cur.col === 0 &&
+            doc.text(this.cur.line) === ''
+          ) {
+            doc._insert(this.cur.line, 0, ' '.repeat(left))
+            this.cur.col = left
+          }
           this.cur = doc.typeChar(this.cur, key, !this.insert)
         }
     }
@@ -581,6 +599,31 @@ export class Editor {
       case 'W':
         this.doc.wrap = !this.doc.wrap
         break
+      case 'L':
+        this.run(() => this.setLeftMargin())
+        break
+      case 'X':
+        this.doc.release = !this.doc.release
+        break
+      case 'G': {
+        // Indent wrapped lines to the next tab stop, until Enter
+        const doc = this.doc
+        const base = doc.tempIndent ?? doc.marginsAt(this.cur.line).left
+        const next = (Math.floor(base / TAB_WIDTH) + 1) * TAB_WIDTH
+        if (next < doc.marginsAt(this.cur.line).right - 5) doc.tempIndent = next
+        break
+      }
+      case 'J':
+        this.doc.justify = !this.doc.justify
+        break
+      case 'S':
+        this.run(() => this.setSpacing())
+        break
+      case 'D':
+        this.showCodes = !this.showCodes
+        setCodeWidth(this.showCodes ? 2 : 0)
+        this.doc.touch()
+        break
     }
   }
 
@@ -752,7 +795,44 @@ export class Editor {
     if (!Number.isInteger(n) || n < 10 || n > 240) {
       return this.dialog.message('The right margin must be between 10 and 240.')
     }
+    if (n <= this.doc.left + 6) {
+      return this.dialog.message(
+        'The right margin must be well right of the left margin.',
+      )
+    }
     this.doc.right = n
+    this.doc.touch()
+  }
+
+  async setLeftMargin() {
+    const v = visualCol(this.doc.text(this.cur.line), this.cur.col) + 1
+    const answer = await this.dialog.ask(
+      `Left margin is ${this.doc.left + 1}.  New left margin (Enter = cursor column ${v})?`,
+      { hint: 'plain', max: 3, allowEmpty: true },
+    )
+    if (answer === null) return
+    const n = answer === '' ? v : Number(answer)
+    if (!Number.isInteger(n) || n < 1 || n > this.doc.right - 6) {
+      return this.dialog.message(
+        `The left margin must be between 1 and ${this.doc.right - 6}.`,
+      )
+    }
+    this.doc.left = n - 1
+    this.doc.touch()
+  }
+
+  async setSpacing() {
+    const answer = await this.dialog.ask(
+      `Line spacing is ${this.doc.spacing}.  New spacing (1-9)?`,
+      { hint: 'plain', max: 1 },
+    )
+    if (answer === null) return
+    const n = Number(answer)
+    if (!Number.isInteger(n) || n < 1 || n > 9) {
+      return this.dialog.message('Line spacing must be from 1 to 9.')
+    }
+    this.doc.spacing = n
+    this.doc.touch()
   }
 
   async goTo() {
@@ -768,7 +848,10 @@ export class Editor {
     if (!m) return this.dialog.message('Please type a number.')
     const n = Number(m[1])
     if (!this.paged || answer.startsWith('L')) line = n - 1
-    else line = (n - 1) * PAGE_LINES
+    else {
+      const idx = this.layout.pageOf.findIndex((p) => p >= n)
+      line = idx < 0 ? this.doc.count - 1 : idx
+    }
     line = Math.max(0, Math.min(this.doc.count - 1, line))
     this.jump(() => (this.cur = { line, col: 0 }))
   }
@@ -977,33 +1060,43 @@ export class Editor {
   }
 
   renderStatus(screen) {
-    const { line, col } = this.cur
-    const v = visualCol(this.doc.text(line), col)
-    const page = Math.floor(line / PAGE_LINES) + 1
-    const lineNo = this.paged ? (line % PAGE_LINES) + 1 : line + 1
+    const { line } = this.cur
+    const v = this.cursorVisual()
+    const { pageOf, lineOnPage } = this.layout
+    const page = pageOf[line] ?? 1
+    const lineNo = this.paged ? (lineOnPage[line] ?? 1) : line + 1
+    const doc = this.doc
     // Layout is a best guess at the 1987 status line
+    const flags = [
+      this.insert ? 'Insert' : '',
+      this.paged && doc.justify ? 'Justify' : '',
+      this.paged && doc.spacing > 1 ? `LS-${doc.spacing}` : '',
+      doc.release ? 'Mar-Rel' : '',
+      this.columnMode ? 'Column' : '',
+      this.paged && !doc.wrap ? 'Wrap off' : '',
+    ].filter(Boolean)
     const s =
       (this.prefix ?? '').padEnd(3) +
       `${this.drive}:${this.name}`.padEnd(16) +
       (this.paged ? `P${page}`.padEnd(6) : ''.padEnd(6)) +
       `L${lineNo}`.padEnd(7) +
       `C${v + 1}`.padEnd(7) +
-      (this.insert ? 'Insert' : '      ') +
-      (this.columnMode ? '  Column' : '') +
-      (this.paged && !this.doc.wrap ? '  Wrap off' : '')
-    screen.put(0, STATUS_ROW, s, ATTR.BRIGHT)
+      flags.join('  ')
+    screen.put(0, STATUS_ROW, s.slice(0, COLS), ATTR.BRIGHT)
   }
 
   renderRuler(screen) {
-    const right = this.doc.right
+    const { left, right } = this.doc.marginsAt(this.cur.line)
+    const indent = this.doc.tempIndent
     let ruler = ''
     for (let x = 0; x < TEXT_W; x++) {
       const v = this.hs + x
       if (this.kind !== 'document') ruler += v % TAB_WIDTH === 0 ? '!' : '-'
-      else if (v === 0) ruler += 'L'
+      else if (v === left) ruler += 'L'
       else if (v === right - 1) ruler += 'R'
-      else if (v < right - 1) ruler += v % TAB_WIDTH === 0 ? '!' : '-'
-      else ruler += ' '
+      else if (indent !== null && v === indent) ruler += 'V'
+      else if (v < left || v >= right) ruler += ' '
+      else ruler += v % TAB_WIDTH === 0 ? '!' : '-'
     }
     screen.put(0, this.rulerRow, ruler)
   }
@@ -1027,7 +1120,8 @@ export class Editor {
         if (x >= 0 && x < TEXT_W) screen.put(x, y, cell.ch, cell.attr)
       }
       let flag = line.hard ? '<' : ' '
-      if (line.text.startsWith('.') && this.kind === 'document') flag = ':'
+      const dot = this.paged ? dotCommand(line.text) : null
+      if (dot) flag = KNOWN_DOTS.has(dot.name) ? ':' : '?'
       screen.put(FLAG_COL, y, flag, ATTR.DIM)
     }
 
@@ -1101,8 +1195,10 @@ export class Editor {
       if (isCode || inMatch)
         attr = selected ? ATTR.NORMAL | ATTR.BRIGHT : ATTR.REVERSE
       const glyphs = isCode
-        ? ['^', String.fromCharCode(ch.charCodeAt(0) + 64)]
-        : [ch]
+        ? this.showCodes
+          ? ['^', String.fromCharCode(ch.charCodeAt(0) + 64)]
+          : []
+        : [ch === SOFT_SPACE ? ' ' : ch]
       for (const g of glyphs) {
         cells.push({ ch: g, v: v++, attr })
         tv++

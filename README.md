@@ -1,7 +1,5 @@
 # VERBASTRUM Release 4.0
 
-## by Nick Rabone
-
 A faithful, keyboard-only homage to the great DOS word processors of 1987.
 Electron + Vite + vanilla JS, drawn on an 80×25 text screen through a CRT shader.
 
@@ -17,7 +15,7 @@ npm run dist         # build the Windows installer → release/Verbastrum-Setup-
 
 ### Installing on Windows
 
-`npm run dist` produces `release/Verbastrum-Setup-0.4.0.exe`. Run it to install
+`npm run dist` produces `release/Verbastrum-Setup-0.5.0.exe`. Run it to install
 Verbastrum with a desktop shortcut and a Start menu entry.
 
 - **"Windows protected your PC"** - the app isn't code-signed. Click _More info_ →
@@ -71,9 +69,11 @@ src/
     helpPages.js    ^J help pages
     wsformat.js     Decoder for classic high-bit word processor files
     modes/          One class per screen: render(screen) + handleKey(key)
-      SignOn.js, OpeningMenu.js, Editor.js, HelpScreen.js, DosPrompt.js
+      Install.js, SignOn.js, OpeningMenu.js, Editor.js, HelpScreen.js, DosPrompt.js
+    sound.js        Floppy drive motor, seek and clunk, synthesised in Web Audio
   editor/
-    Document.js     Lines with soft/hard returns, wrap, reform, blocks, tracked markers
+    Document.js     Lines with soft/hard returns, wrap, reform, justify, blocks, markers
+    layout.js       Pagination and dot commands
 build/
   icon.ico, icon.png   App icon
 ```
@@ -165,7 +165,7 @@ and no hints. Prefix menus pop up after a short pause, so fast typists never see
 2. ✅ Editor core: cursor diamond, insert/overtype, word wrap, `^B` reform, saving, Windows installer
 3. ✅ Main menu, prefix menus with delayed pop-ups, help levels 0-3, find & replace, print codes
 4. ✅ Blocks: mark, copy, move, delete, column blocks, read/write files, place markers, file commands
-5. Formatting: margins, tabs, ruler, justification, spacing, page breaks, dot commands
+5. ✅ Formatting: margins, indent, justification, spacing, page breaks, dot commands, installer, reference card
 6. Printing: print effects, headers/footers, page numbers, print preview and output
 7. Extras: merge printing, spelling checker, shorthand macros
 

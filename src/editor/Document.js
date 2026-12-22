@@ -20,9 +20,21 @@
 
 export const TAB_WIDTH = 5
 
+// Print codes show as two columns (^B), or none when hidden with ^OD
+let codeWidth = 2
+export function setCodeWidth(n) {
+  codeWidth = n
+}
+export function charWidth(ch) {
+  return ch < ' ' ? codeWidth : 1
+}
+
+// Soft spaces added by justification are stored as U+00A0 (0xA0 on disk)
+export const SOFT_SPACE = '\u00a0'
+
 export function visualWidth(text) {
   let w = 0
-  for (const ch of text) w += ch < ' ' ? 2 : 1
+  for (const ch of text) w += charWidth(ch)
   return w
 }
 
@@ -34,7 +46,7 @@ export function visualCol(text, col) {
 export function colFromVisual(text, target) {
   let w = 0
   for (let i = 0; i < text.length; i++) {
-    const cw = text[i] < ' ' ? 2 : 1
+    const cw = charWidth(text[i])
     if (w + cw > target) return i
     w += cw
   }
@@ -67,12 +79,46 @@ export function stringToLines(s) {
 }
 
 export class Document {
-  constructor(lines, { wrap = true, right = 65 } = {}) {
+  constructor(lines, { wrap = true, right = 65, left = 0 } = {}) {
     this.lines = lines.length ? lines : [{ text: '', hard: true }]
     this.wrap = wrap
     this.right = right
     this.dirty = false
     this.marks = {} // B, K, 0-9 -> { line, col }
+    this.left = left // left margin (0 = column 1)
+    this.justify = false
+    this.spacing = 1
+    this.version = 0
+    this.release = false // ^OX: margins released until the next Enter
+    this.tempIndent = null // ^OG: wrap indent until the next Enter
+  }
+
+  touch() {
+    this.dirty = true
+    this.version++
+  }
+
+  // Margins in force at a line: the ruler's, unless a .lm or .rm dot
+  // command above the line has changed them
+  marginsAt(line) {
+    let left = null
+    let right = null
+    for (let i = line - 1; i >= 0 && (left === null || right === null); i--) {
+      const m = /^\.(lm|rm)\s*(\d+)/i.exec(this.text(i))
+      if (!m) continue
+      const n = Number(m[2])
+      if (m[1].toLowerCase() === 'lm' && left === null)
+        left = Math.max(0, n - 1)
+      if (m[1].toLowerCase() === 'rm' && right === null) right = n
+    }
+    left = left ?? this.left
+    right = right ?? this.right
+    if (right <= left + 5) right = left + 6
+    return { left, right }
+  }
+
+  isDot(line) {
+    return this.text(line).startsWith('.')
   }
 
   get count() {
@@ -103,7 +149,7 @@ export class Document {
       // Text typed exactly at <K> joins the block; at <B> it stays outside
       if (m.col > col || (m.col === col && name !== 'B')) m.col += s.length
     })
-    this.dirty = true
+    this.touch()
   }
 
   _remove(line, col, n) {
@@ -114,7 +160,7 @@ export class Document {
     this.eachMark((m) => {
       if (m.line === line && m.col > col) m.col = Math.max(col, m.col - n)
     })
-    this.dirty = true
+    this.touch()
     return removed
   }
 
@@ -133,7 +179,7 @@ export class Document {
         m.col -= col
       }
     })
-    this.dirty = true
+    this.touch()
   }
 
   // Join line with the next one; the result keeps the next line's ending
@@ -151,14 +197,14 @@ export class Document {
         m.col += at
       } else if (m.line > line + 1) m.line--
     })
-    this.dirty = true
+    this.touch()
   }
 
   _removeLine(line) {
     if (this.count === 1) {
       this.lines[0].text = ''
       this.eachMark((m) => (m.col = 0))
-      this.dirty = true
+      this.touch()
       return
     }
     const wasLast = line === this.count - 1
@@ -173,7 +219,7 @@ export class Document {
         } else m.col = 0
       } else if (m.line > line) m.line--
     })
-    this.dirty = true
+    this.touch()
   }
 
   // ======================= typing =======================
@@ -182,39 +228,80 @@ export class Document {
     const L = this.lines[cur.line]
     if (overtype && cur.col < L.text.length) {
       L.text = L.text.slice(0, cur.col) + ch + L.text.slice(cur.col + 1)
-      this.dirty = true
+      this.touch()
     } else {
       this._insert(cur.line, cur.col, ch)
     }
     let c = { line: cur.line, col: cur.col + 1 }
 
     // Word wrap only when typing at the end of a line (best guess at the
-    // original's behaviour - mid-line edits leave the line long until ^B)
+    // original's behaviour - mid-line edits leave the line long until ^B).
+    // Dot command lines never wrap, and ^OX lets one line run past.
+    const { right } = this.marginsAt(c.line)
     const atEnd = c.col === L.text.length
-    if (this.wrap && ch !== ' ' && atEnd && visualWidth(L.text) > this.right) {
+    if (
+      this.wrap &&
+      !this.release &&
+      !this.isDot(c.line) &&
+      ch !== ' ' &&
+      atEnd &&
+      visualWidth(L.text) > right
+    ) {
       c = this.wrapAtEnd(c)
     }
     return c
   }
 
+  // Indent for wrapped lines: ^OG's temporary indent, else the left margin
+  wrapIndent(line) {
+    return this.tempIndent ?? this.marginsAt(line).left
+  }
+
   wrapAtEnd(c) {
+    const { right } = this.marginsAt(c.line)
     const t = this.lines[c.line].text
     const lead = t.length - t.trimStart().length
     let k = -1
     for (let p = t.length - 1; p > lead; p--) {
-      if (t[p] === ' ' && visualWidth(t.slice(0, p)) <= this.right) {
+      if (t[p] === ' ' && visualWidth(t.slice(0, p)) <= right) {
         k = p
         break
       }
     }
     if (k < 0) return c // one enormous word - let it run long
     this._split(c.line, k + 1, false)
-    return { line: c.line + 1, col: c.col - (k + 1) }
+    if (this.justify) this.justifyLine(c.line, right)
+    const indent = this.wrapIndent(c.line)
+    this._insert(c.line + 1, 0, ' '.repeat(indent))
+    return { line: c.line + 1, col: c.col - (k + 1) + indent }
+  }
+
+  // Pad a soft-ended line out to the right margin with soft spaces,
+  // spread across the gaps between words (left-most gaps first)
+  justifyLine(line, right) {
+    const t = this.text(line)
+    const body = t.trimEnd()
+    const lead = body.length - body.trimStart().length
+    let short = right - visualWidth(body)
+    const gaps = []
+    for (let i = lead + 1; i < body.length; i++) {
+      if (body[i] === ' ' && body[i - 1] !== ' ') gaps.push(i)
+    }
+    if (short <= 0 || gaps.length === 0) return
+    const each = Math.floor(short / gaps.length)
+    let extra = short % gaps.length
+    // Insert from the right so earlier positions stay valid
+    for (let g = gaps.length - 1; g >= 0; g--) {
+      const n = each + (g < extra ? 1 : 0)
+      if (n > 0) this._insert(line, gaps[g], SOFT_SPACE.repeat(n))
+    }
   }
 
   // Enter: split the line with a hard return
   splitLine(cur) {
     this._split(cur.line, cur.col, true)
+    this.tempIndent = null
+    this.release = false
     return { line: cur.line + 1, col: 0 }
   }
 
@@ -417,17 +504,39 @@ export class Document {
     const t = this.text(line)
     const lead = t.length - t.trimStart().length
     const body = t.trim()
-    const want = Math.max(0, Math.floor((this.right - visualWidth(body)) / 2))
+    const { left, right } = this.marginsAt(line)
+    const want = Math.max(
+      left,
+      left + Math.floor((right - left - visualWidth(body)) / 2),
+    )
     if (want > lead) this._insert(line, 0, ' '.repeat(want - lead))
     else this._remove(line, 0, lead - want)
   }
 
   // ^B: reform the paragraph from the cursor line down
   reform(cur) {
-    if (!this.wrap) return cur
+    if (!this.wrap || this.isDot(cur.line)) {
+      return { line: Math.min(cur.line + 1, this.count - 1), col: 0 }
+    }
     const i = cur.line
     let j = i
-    while (j < this.count - 1 && !this.lines[j].hard) j++
+    while (j < this.count - 1 && !this.lines[j].hard && !this.isDot(j + 1)) j++
+    const { right } = this.marginsAt(i)
+    const indent = this.wrapIndent(i)
+
+    // Strip justification padding, so the paragraph can be laid out afresh
+    for (let k = i; k <= j; k++) {
+      let t = this.text(k)
+      for (let p = t.length - 1; p >= 0; p--) {
+        if (t[p] === SOFT_SPACE) this._remove(k, p, 1)
+      }
+      // Continuation lines lose their wrap indent; it's added back below
+      if (k > i) {
+        t = this.text(k)
+        const lead = t.length - t.trimStart().length
+        if (lead) this._remove(k, 0, lead)
+      }
+    }
 
     // Join the paragraph into one line through the primitives, so markers
     // follow along, adding a space where a soft break had none
@@ -442,12 +551,12 @@ export class Document {
 
     // Then wrap it again
     let line = i
-    while (visualWidth(this.text(line)) > this.right) {
+    while (visualWidth(this.text(line)) > right) {
       const rest = this.text(line)
       const lead = rest.length - rest.trimStart().length
       let k = -1
       for (let p = rest.length - 1; p > lead; p--) {
-        if (rest[p] === ' ' && visualWidth(rest.slice(0, p)) <= this.right) {
+        if (rest[p] === ' ' && visualWidth(rest.slice(0, p)) <= right) {
           k = p
           break
         }
@@ -458,9 +567,11 @@ export class Document {
       while (rest[e + 1] === ' ') e++
       if (e + 1 >= rest.length) break
       this._split(line, e + 1, false)
+      if (this.justify) this.justifyLine(line, right)
       line++
+      if (indent) this._insert(line, 0, ' '.repeat(indent))
     }
-    this.dirty = true
+    this.touch()
 
     // Cursor goes to the start of the next paragraph
     const next = line + 1
