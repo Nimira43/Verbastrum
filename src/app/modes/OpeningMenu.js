@@ -11,6 +11,8 @@ import {
   renameFile,
 } from '../fileCommands.js'
 import { Editor } from './Editor.js'
+import { printFlow } from '../printing.js'
+import { decodeDocument } from '../wsformat.js'
 import { HelpScreen } from './HelpScreen.js'
 import { DosPrompt } from './DosPrompt.js'
 
@@ -58,7 +60,7 @@ export class OpeningMenu {
       Y: () => this.deleteFile(),
       J: () => this.app.setMode(new HelpScreen(this.app, 'opening')),
       X: () => this.app.setMode(new DosPrompt(this.app)),
-      P: () => this.later('Printing'),
+      P: () => this.printFile(),
       M: () => this.later('Merge printing'),
       C: () => this.later('File protection'),
       R: () => this.later('Running a DOS command'),
@@ -88,6 +90,20 @@ export class OpeningMenu {
 
   askFile(label) {
     return askFile(this.ctx, label)
+  }
+
+  async printFile() {
+    const spec = await this.askFile('File to print?')
+    if (!spec) return
+    const { fs } = this.app
+    if (!(await fs.exists(spec.drive, spec.name))) {
+      return this.dialog.message(`Can't find ${spec.drive}:${spec.name}.`)
+    }
+    const lines = decodeDocument(await fs.read(spec.drive, spec.name))
+    await printFlow(
+      { app: this.app, dialog: this.dialog, back: this },
+      { lines, ...spec },
+    )
   }
 
   async openFile(kind) {

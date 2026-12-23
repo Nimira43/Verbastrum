@@ -95,6 +95,7 @@ export const PREFIX_MENUS = {
           ['E', 'rename a file'],
           ['J', 'delete a file'],
           ['L', 'change drive'],
+          ['P', 'print'],
         ],
       },
     ],
@@ -160,7 +161,7 @@ export const PREFIX_MENUS = {
           ['T', 'ruler on/off'],
           ['W', 'word wrap on/off'],
           ['D', 'codes show/hide'],
-          ['P', 'page preview', 'later'],
+          ['P', 'page preview'],
         ],
       },
       {
@@ -195,7 +196,7 @@ export const PREFIX_MENUS = {
         ],
       },
     ],
-    footer: 'Use codes in pairs, on and off.  They print in Phase 6.',
+    footer: 'Use codes in pairs, on and off.  ^OP shows them in place.',
   },
 
   '^J': {

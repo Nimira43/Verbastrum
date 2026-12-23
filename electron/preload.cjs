@@ -13,6 +13,10 @@ contextBridge.exposeInMainWorld('verbastrum', {
   copy: (fromDrive, from, toDrive, to) =>
     ipcRenderer.invoke('fs:copy', fromDrive, from, toDrive, to),
   remove: (drive, name) => ipcRenderer.invoke('fs:remove', drive, name),
+  printToPrinter: (html, copies) =>
+    ipcRenderer.invoke('print:printer', html, copies),
+  printToPdf: (html, suggested) =>
+    ipcRenderer.invoke('print:pdf', html, suggested),
   quit: () => ipcRenderer.invoke('app:quit'),
   toggleFullScreen: () => ipcRenderer.invoke('app:fullscreen'),
   root: () => ipcRenderer.invoke('app:root'),

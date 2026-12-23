@@ -15,7 +15,7 @@ npm run dist         # build the Windows installer → release/Verbastrum-Setup-
 
 ### Installing on Windows
 
-`npm run dist` produces `release/Verbastrum-Setup-0.5.0.exe`. Run it to install
+`npm run dist` produces `release/Verbastrum-Setup-0.6.0.exe`. Run it to install
 Verbastrum with a desktop shortcut and a Start menu entry.
 
 - **"Windows protected your PC"** - the app isn't code-signed. Click _More info_ →
@@ -69,11 +69,16 @@ src/
     helpPages.js    ^J help pages
     wsformat.js     Decoder for classic high-bit word processor files
     modes/          One class per screen: render(screen) + handleKey(key)
-      Install.js, SignOn.js, OpeningMenu.js, Editor.js, HelpScreen.js, DosPrompt.js
-    sound.js        Floppy drive motor, seek and clunk, synthesised in Web Audio
+      Install.js, SignOn.js, OpeningMenu.js, Editor.js, Preview.js, HelpScreen.js,
+      DosPrompt.js
+    sound.js        Floppy drive and dot-matrix printer sounds, synthesised in Web Audio
+    printing.js     The print questions and sending the job to the printer or PDF
   editor/
     Document.js     Lines with soft/hard returns, wrap, reform, justify, blocks, markers
     layout.js       Pagination and dot commands
+  print/
+    pages.js        Print engine: lines → pages of styled cells, headers, footers
+    html.js         Pages → printable A4 HTML (Electron prints or saves it as PDF)
 build/
   icon.ico, icon.png   App icon
 ```
@@ -166,7 +171,7 @@ and no hints. Prefix menus pop up after a short pause, so fast typists never see
 3. ✅ Main menu, prefix menus with delayed pop-ups, help levels 0-3, find & replace, print codes
 4. ✅ Blocks: mark, copy, move, delete, column blocks, read/write files, place markers, file commands
 5. ✅ Formatting: margins, indent, justification, spacing, page breaks, dot commands, installer, reference card
-6. Printing: print effects, headers/footers, page numbers, print preview and output
+6. ✅ Printing: print effects, headers/footers, page numbers, preview, printer and PDF
 7. Extras: merge printing, spelling checker, shorthand macros
 
 Anything marked `best guess` in the code is reconstructed from memory - adjust freely.

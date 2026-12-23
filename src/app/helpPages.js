@@ -62,7 +62,12 @@ export const EDITOR_HELP = {
     '  ~^B~bold~^B~ word      ~^S~underlined~^S~      ~^Y~italic~^Y~',
     '',
     'Insert them with ~^P~ and a letter - see the ^P menu. Delete them like',
-    'any other character. They take effect when printing arrives.',
+    'any other character.',
+    '',
+    "~Printing~  ^KP prints the document you're in; P on the Opening Menu",
+    'prints any file. Choose ~P~ for the printer, ~D~ to save a PDF, or ~V~ to',
+    'look at the pages first - ^OP does that too. In a .he or .fo line,',
+    'a ~#~ becomes the page number.',
   ],
   B: [
     '~HELP - BLOCKS~',
@@ -99,6 +104,7 @@ export const EDITOR_HELP = {
     '  ~.op~     no page numbers            ~.po 8~   page offset',
     '',
     'Page breaks on screen move as you add or remove dot commands.',
-    'Headers, footers and page numbers appear when you print (Phase 6).',
+    'Headers, footers and page numbers appear on the printout - see ^OP.',
+    '  ~.pg~     page numbers back on       ~#~ in .he/.fo   the page number',
   ],
 }

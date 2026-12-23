@@ -36,6 +36,9 @@ import {
 import { EDITOR_HELP } from '../helpPages.js'
 import { OpeningMenu } from './OpeningMenu.js'
 import { DosPrompt } from './DosPrompt.js'
+import { Preview } from './Preview.js'
+import { printFlow } from '../printing.js'
+import { buildPages } from '../../print/pages.js'
 
 const STATUS_ROW = 0
 const TEXT_W = COLS - 1 // last column is the flag column
@@ -344,6 +347,18 @@ export class Editor {
         return this.run(() => deleteFile(this.fileCtx))
       case 'L':
         return this.run(() => changeDrive(this.fileCtx))
+      case 'P':
+        return this.run(() =>
+          printFlow(
+            { app: this.app, dialog: this.dialog, back: this },
+            {
+              lines: this.doc.lines,
+              drive: this.drive,
+              name: this.name,
+              paged: this.paged,
+            },
+          ),
+        )
     }
   }
 
@@ -602,6 +617,21 @@ export class Editor {
       case 'L':
         this.run(() => this.setLeftMargin())
         break
+      case 'P': {
+        const pages = buildPages(this.doc.lines, { paged: this.paged })
+        // Open at the page the cursor is on
+        const want = this.layout.pageOf[this.cur.line]
+        const preview = new Preview(this.app, {
+          pages,
+          drive: this.drive,
+          name: this.name,
+          back: this,
+        })
+        const i = pages.findIndex((p) => p.number === want)
+        if (i > 0) preview.index = i
+        this.app.setMode(preview)
+        break
+      }
       case 'X':
         this.doc.release = !this.doc.release
         break

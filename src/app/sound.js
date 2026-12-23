@@ -83,3 +83,24 @@ export function motor() {
     osc.stop(ac.currentTime + 0.3)
   }
 }
+
+// A dot-matrix printer at work: a buzzing pass of the print head for
+// each line, then a ratchet as the paper feeds. Returns when it's done.
+export function printerRun(lines = 6) {
+  const ac = audio()
+  if (!ac) return Promise.resolve()
+  let t = ac.currentTime + 0.05
+  for (let l = 0; l < lines; l++) {
+    const pass = 0.28 + Math.random() * 0.12
+    for (let d = 0; d < pass; d += 0.006) {
+      burst(ac, t + d, { length: 0.004, freq: 3200, q: 6, gain: 0.35 })
+    }
+    t += pass
+    // Line feed: two quick ratchet clicks
+    burst(ac, t + 0.02, { length: 0.02, freq: 900, q: 3, gain: 0.5 })
+    burst(ac, t + 0.06, { length: 0.02, freq: 900, q: 3, gain: 0.5 })
+    t += 0.12
+  }
+  const ms = (t - ac.currentTime) * 1000
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}

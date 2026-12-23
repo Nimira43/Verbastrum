@@ -1,7 +1,7 @@
 // Verbastrum - Electron main process
 // Owns the window and the "disk drives" (real folders on your machine).
 
-const { app, BrowserWindow, Menu, ipcMain } = require('electron')
+const { app, BrowserWindow, Menu, ipcMain, dialog } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs/promises')
 
@@ -98,6 +98,70 @@ function registerFileSystem() {
     if (!p) throw new Error('File not found')
     await fs.unlink(p)
     return true
+  })
+
+  // ---------- printing ----------
+  // The page HTML is loaded into a hidden window with scripts switched off,
+  // then sent to the Windows print dialog or saved as a PDF.
+
+  async function pageWindow(html) {
+    const w = new BrowserWindow({
+      show: false,
+      webPreferences: { sandbox: true, javascript: false },
+    })
+    await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
+    return w
+  }
+
+  ipcMain.handle('print:printer', async (_e, html, copies) => {
+    const w = await pageWindow(String(html))
+    return new Promise((resolve) => {
+      w.webContents.print(
+        {
+          silent: false,
+          printBackground: false,
+          copies: Math.max(1, Math.min(99, Number(copies) || 1)),
+          pageSize: 'A4',
+          margins: { marginType: 'none' },
+        },
+        (ok, reason) => {
+          w.destroy()
+          resolve({
+            ok,
+            reason: ok
+              ? ''
+              : reason === 'cancelled'
+                ? 'cancelled'
+                : String(reason),
+          })
+        },
+      )
+    })
+  })
+
+  ipcMain.handle('print:pdf', async (_e, html, suggested) => {
+    const name = /^[A-Z0-9_\-]{1,8}\.PDF$/.test(String(suggested))
+      ? suggested
+      : 'PRINTOUT.PDF'
+    const { canceled, filePath } = await dialog.showSaveDialog(win, {
+      title: 'Save the printout as a PDF',
+      defaultPath: path.join(rootDir(), name),
+      filters: [{ name: 'PDF document', extensions: ['pdf'] }],
+    })
+    if (canceled || !filePath) return { ok: false }
+    const w = await pageWindow(String(html))
+    try {
+      const data = await w.webContents.printToPDF({
+        pageSize: 'A4',
+        printBackground: false,
+        preferCSSPageSize: true,
+        margins: { top: 0, bottom: 0, left: 0, right: 0 },
+      })
+      await fs.writeFile(filePath, data)
+      return { ok: true, path: filePath }
+    } finally {
+      w.destroy()
+    }
   })
 
   ipcMain.handle('app:quit', () => app.quit())
