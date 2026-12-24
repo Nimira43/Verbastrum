@@ -8,8 +8,11 @@ import {
   changeDrive,
   copyFile,
   deleteFile,
+  protectFile,
   renameFile,
 } from '../fileCommands.js'
+import { readMaster, readRecords, mergePages } from '../../print/merge.js'
+import { parseFileSpec } from '../../fs/index.js'
 import { Editor } from './Editor.js'
 import { printFlow } from '../printing.js'
 import { decodeDocument } from '../wsformat.js'
@@ -61,10 +64,13 @@ export class OpeningMenu {
       J: () => this.app.setMode(new HelpScreen(this.app, 'opening')),
       X: () => this.app.setMode(new DosPrompt(this.app)),
       P: () => this.printFile(),
-      M: () => this.later('Merge printing'),
-      C: () => this.later('File protection'),
-      R: () => this.later('Running a DOS command'),
-      S: () => this.later('The spelling checker'),
+      M: () => this.mergePrint(),
+      C: () => protectFile(this.ctx),
+      R: () =>
+        this.app.setMode(
+          new DosPrompt(this.app, { returnTo: new OpeningMenu(this.app) }),
+        ),
+      S: () => this.openFile('document', { spell: true }),
     }
     const run = commands[k]
     if (run) this.run(run)
@@ -80,10 +86,6 @@ export class OpeningMenu {
       this.busy = false
       this.app.redraw()
     }
-  }
-
-  later(what) {
-    return this.dialog.message(`${what} arrives in a later release.`)
   }
 
   // ---------- commands ----------
@@ -106,9 +108,73 @@ export class OpeningMenu {
     )
   }
 
-  async openFile(kind) {
-    const label =
-      kind === 'document' ? 'Document to open?' : 'Nondocument to open?'
+  async mergePrint() {
+    const spec = await this.askFile('Master document to merge print?')
+    if (!spec) return
+    const { fs } = this.app
+    if (!(await fs.exists(spec.drive, spec.name))) {
+      return this.dialog.message(`Can't find ${spec.drive}:${spec.name}.`)
+    }
+    const lines = decodeDocument(await fs.read(spec.drive, spec.name))
+    const info = readMaster(lines)
+
+    // Each record from the data file, or a single copy without one
+    let records = [[]]
+    if (info.dataFile) {
+      const data = parseFileSpec(info.dataFile, spec.drive)
+      if (data.error) {
+        return this.dialog.message(`.df ${info.dataFile}: ${data.error}`)
+      }
+      if (!(await fs.exists(data.drive, data.name))) {
+        return this.dialog.message(
+          `Can't find the data file ${data.drive}:${data.name}.`,
+        )
+      }
+      const text = new TextDecoder().decode(
+        await fs.read(data.drive, data.name),
+      )
+      records = readRecords(text)
+      if (records.length === 0) {
+        return this.dialog.message('The data file is empty.')
+      }
+      if (info.fields.length === 0) {
+        return this.dialog.message(
+          'The master needs a .rv line naming the fields.',
+        )
+      }
+    }
+
+    const valueSets = []
+    for (const [i, record] of records.entries()) {
+      const values = { ...info.sets }
+      info.fields.forEach((f, n) => (values[f] = record[n] ?? ''))
+      for (const a of info.asks) {
+        const label =
+          records.length > 1 ? `Copy ${i + 1}: ${a.prompt}` : a.prompt
+        const v = await this.dialog.ask(label, {
+          upper: false,
+          hint: 'plain',
+          allowEmpty: true,
+        })
+        if (v === null) return
+        values[a.name] = v
+      }
+      valueSets.push(values)
+    }
+
+    const pages = mergePages(lines, valueSets)
+    await printFlow(
+      { app: this.app, dialog: this.dialog, back: this },
+      { lines, pages, ...spec },
+    )
+  }
+
+  async openFile(kind, { spell = false } = {}) {
+    const label = spell
+      ? 'Document to check the spelling of?'
+      : kind === 'document'
+        ? 'Document to open?'
+        : 'Nondocument to open?'
     const spec = await this.askFile(label)
     if (!spec) return
     const { fs } = this.app
@@ -123,7 +189,17 @@ export class OpeningMenu {
       if (!create) return
       isNew = true
     }
-    this.app.setMode(new Editor(this.app, { ...spec, kind, bytes, isNew }))
+    const isProtected = !isNew && (await fs.isProtected(spec.drive, spec.name))
+    this.app.setMode(
+      new Editor(this.app, {
+        ...spec,
+        kind,
+        bytes,
+        isNew,
+        isProtected,
+        startSpell: spell,
+      }),
+    )
   }
 
   changeDrive() {

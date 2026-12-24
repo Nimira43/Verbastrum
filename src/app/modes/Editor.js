@@ -39,6 +39,15 @@ import { DosPrompt } from './DosPrompt.js'
 import { Preview } from './Preview.js'
 import { printFlow } from '../printing.js'
 import { buildPages } from '../../print/pages.js'
+import {
+  loadSpeller,
+  isCorrect,
+  suggest,
+  ignore,
+  addWord,
+  wordsIn,
+} from '../spell.js'
+import { loadShorthand, saveShorthand, expandShorthand } from '../shorthand.js'
 
 const STATUS_ROW = 0
 const TEXT_W = COLS - 1 // last column is the flag column
@@ -48,7 +57,20 @@ const MENU_DELAY = 900 // ms before a prefix menu pops up (best guess)
 const MAIN_MENU_ROWS = menuHeight(MAIN_MENU) + 1 // + separator line
 
 export class Editor {
-  constructor(app, { drive, name, kind, bytes, isNew = false }) {
+  constructor(
+    app,
+    {
+      drive,
+      name,
+      kind,
+      bytes,
+      isNew = false,
+      isProtected = false,
+      startSpell = false,
+    },
+  ) {
+    this.isProtected = isProtected
+    this.startSpell = startSpell
     this.app = app
     this.drive = drive
     this.name = name
@@ -80,6 +102,13 @@ export class Editor {
       () => app.state.helpLevel,
     )
     this.busy = false
+  }
+
+  enter() {
+    if (this.startSpell) {
+      this.startSpell = false
+      this.run(() => this.spellCheck('rest'))
+    }
   }
 
   get paged() {
@@ -158,6 +187,11 @@ export class Editor {
       this.prefix = null
       this.prefixShown = false
       if (key === 'ESC') return
+      if (p === 'ESC') {
+        this.shorthand(key.length === 1 ? key.toUpperCase() : key)
+        this.afterMove()
+        return
+      }
       const k =
         key.length === 1
           ? key.toUpperCase()
@@ -173,7 +207,7 @@ export class Editor {
       return
     }
 
-    if (PREFIX_MENUS[key]) {
+    if (PREFIX_MENUS[key] || key === 'ESC') {
       this.prefix = key
       this.prefixAt = performance.now()
       this.prefixShown = false
@@ -591,6 +625,15 @@ export class Editor {
           )
         break
       }
+      case 'L':
+        this.run(() => this.spellCheck('rest'))
+        break
+      case 'N':
+        this.run(() => this.spellCheck('word'))
+        break
+      case 'O':
+        this.run(() => this.spellWord())
+        break
       case 'I':
         this.run(() => this.goTo())
         break
@@ -1011,9 +1054,208 @@ export class Editor {
     return null
   }
 
+  // ---------- shorthand (Esc and a key) ----------
+
+  shorthand(k) {
+    if (k === '?') return this.run(() => this.editShorthand())
+    const text = expandShorthand(k, loadShorthand())
+    if (text === null) return
+    for (const ch of text) {
+      if (ch === '\n') this.cur = this.doc.splitLine(this.cur)
+      else if (isStorable(ch) || ch < ' ') {
+        this.cur = this.doc.typeChar(this.cur, ch, !this.insert)
+      }
+    }
+  }
+
+  shorthandMenu() {
+    const defs = loadShorthand()
+    const keys = Object.keys(defs).sort()
+    const short = (t) =>
+      (t.length > 13 ? t.slice(0, 12) + '…' : t).replace(/\n/g, '↵')
+    const per = Math.ceil(Math.max(1, keys.length) / 2)
+    const col = (list) => list.map((k) => [k, short(defs[k])])
+    return {
+      title: 'SHORTHAND',
+      columns: [
+        {
+          head: 'Built in',
+          items: [
+            ['@', "today's date"],
+            ['!', 'the time'],
+            ['?', 'define / change'],
+          ],
+        },
+        { head: 'Yours', items: col(keys.slice(0, Math.min(per, 5))) },
+        { head: 'Yours', items: col(keys.slice(Math.min(per, 5), 10)) },
+      ],
+      footer: '~Esc~ cancels   ~?~ to define more',
+    }
+  }
+
+  async editShorthand() {
+    while (true) {
+      const defs = loadShorthand()
+      const keys = Object.keys(defs).sort()
+      const listed = keys
+        .slice(0, 12)
+        .map((k) => `~${k}~ ${defs[k].replace(/\n/g, '↵').slice(0, 20)}`)
+      const rows = []
+      for (let i = 0; i < listed.length; i += 3)
+        rows.push(listed.slice(i, i + 3).join('   '))
+      const k = await this.dialog.choose(
+        [
+          'SHORTHAND - press a letter or digit to define it, Esc when done',
+          ...(rows.length ? rows : ['(nothing defined yet)']),
+        ],
+        [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'],
+      )
+      if (k === null) return
+      const text = await this.dialog.ask(
+        `Esc ${k} types (^M for Enter, blank to remove)?`,
+        {
+          upper: false,
+          hint: 'plain',
+          max: 70,
+          allowEmpty: true,
+          initial: (defs[k] ?? '').replace(/\n/g, '^M'),
+        },
+      )
+      if (text === null) continue
+      if (text.trim()) defs[k] = text.replace(/\^M/g, '\n')
+      else delete defs[k]
+      saveShorthand(defs)
+    }
+  }
+
+  // ---------- spelling ----------
+
+  async withDictionary() {
+    if (!this.dictReady) {
+      this.notice = 'Loading the dictionary...'
+      this.app.redraw()
+      await loadSpeller(this.app.fs)
+      this.notice = null
+      this.dictReady = true
+    }
+  }
+
+  // mode 'rest': from the cursor to the end.  mode 'word': the word here.
+  async spellCheck(mode) {
+    await this.withDictionary()
+    const doc = this.doc
+    let line = this.cur.line
+    let col = this.cur.col
+    if (mode === 'word') {
+      const here = wordsIn(doc.text(line)).find(
+        (w) => this.cur.col >= w.col && this.cur.col <= w.col + w.word.length,
+      )
+      if (!here) return this.dialog.message('The cursor needs to be on a word.')
+      col = here.col
+    }
+    let checked = 0
+
+    while (line < doc.count) {
+      let rescan = false
+      if (!doc.isDot(line)) {
+        for (const w of wordsIn(doc.text(line))) {
+          if (w.col < col) continue
+          checked++
+          if (isCorrect(w.word)) {
+            if (mode === 'word')
+              return this.dialog.message(`"${w.word}" is spelled correctly.`)
+            continue
+          }
+          const result = await this.askAboutWord(line, w)
+          if (result === null) return // stopped
+          if (typeof result === 'number') {
+            col = w.col + result
+            rescan = true
+            break
+          }
+          if (mode === 'word') return
+        }
+      }
+      if (mode === 'word') return
+      if (rescan) continue
+      line++
+      col = 0
+    }
+    await this.dialog.message(
+      `Spelling check finished - ${checked} words looked at.`,
+    )
+  }
+
+  // Shows one unknown word. Returns null to stop, a number (the length of
+  // a replacement) if the word was changed, or true to carry on.
+  async askAboutWord(line, w) {
+    const doc = this.doc
+    this.cur = { line, col: w.col }
+    this.highlight = { line, col: w.col, len: w.word.length }
+    this.afterMove()
+    const options = suggest(w.word)
+    const listed = options.map((o, i) => `~${i + 1}~ ${o}`).join('   ')
+    const key = await this.dialog.choose(
+      [
+        `Not in the dictionary:  ${w.word}`,
+        options.length ? `Did you mean   ${listed}` : 'No suggestions.',
+        '~I~ ignore it   ~A~ add it to my words   ~E~ type the correction   ~Esc~ stop',
+      ],
+      ['I', 'A', 'E', ...options.map((_, i) => String(i + 1))],
+    )
+    this.highlight = null
+    if (key === null) return null
+    if (key === 'I') {
+      ignore(w.word)
+      return true
+    }
+    if (key === 'A') {
+      await addWord(this.app.fs, w.word)
+      return true
+    }
+    let fix = null
+    if (key === 'E') {
+      fix = await this.dialog.ask('Correct it to?', {
+        upper: false,
+        hint: 'plain',
+        initial: w.word,
+      })
+      if (!fix || fix === w.word) return true
+    } else {
+      fix = options[Number(key) - 1]
+    }
+    doc.replaceAt(line, w.col, w.word.length, fix)
+    this.cur = { line, col: w.col + fix.length }
+    return fix.length
+  }
+
+  // ^QO: check a word that isn't in the document
+  async spellWord() {
+    const word = await this.dialog.ask('Check the spelling of?', {
+      upper: false,
+      hint: 'plain',
+      max: 40,
+    })
+    if (!word) return
+    await this.withDictionary()
+    if (isCorrect(word.trim()))
+      return this.dialog.message(`"${word.trim()}" is spelled correctly.`)
+    const options = suggest(word.trim())
+    return this.dialog.message(
+      options.length
+        ? `Not found. Try: ${options.join(', ')}`
+        : `"${word.trim()}" isn't in the dictionary, and there are no suggestions.`,
+    )
+  }
+
   // ---------- files ----------
 
   async save(then) {
+    if (this.isProtected) {
+      return this.dialog.message(
+        `${this.drive}:${this.name} is protected - save it under another name with ^KB ^KK ^KW, or unprotect it with C.`,
+      )
+    }
     const { fs } = this.app
     const { drive, name } = this
 
@@ -1067,7 +1309,8 @@ export class Editor {
   }
 
   renderPrefixMenu(screen) {
-    const menu = PREFIX_MENUS[this.prefix]
+    const menu =
+      this.prefix === 'ESC' ? this.shorthandMenu() : PREFIX_MENUS[this.prefix]
     const h = menuHeight(menu, this.prefix)
     // At help level 3 the prefix menu fills the main menu's space exactly
     const sepRow = Math.max(h + 1, this.menuArea > 0 ? this.rulerRow - 1 : 0)
@@ -1104,6 +1347,8 @@ export class Editor {
       doc.release ? 'Mar-Rel' : '',
       this.columnMode ? 'Column' : '',
       this.paged && !doc.wrap ? 'Wrap off' : '',
+      this.isProtected ? 'Protected' : '',
+      this.notice ?? '',
     ].filter(Boolean)
     const s =
       (this.prefix ?? '').padEnd(3) +

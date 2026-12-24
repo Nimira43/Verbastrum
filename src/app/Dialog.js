@@ -44,6 +44,7 @@ export class Dialog {
     const a = this.active
     if (!a) return 0
     if (a.type === 'ask' && this.getHelpLevel() > 0) return 7
+    if (a.type === 'choose') return Math.max(4, a.lines.length + 2)
     return 4
   }
 
@@ -79,6 +80,20 @@ export class Dialog {
     })
   }
 
+  // A small menu: lines of text (~marked~ bits bright) and the keys that
+  // answer it. Resolves to the key pressed (upper case), or null for Esc.
+  choose(lines, keys) {
+    return new Promise((resolve) => {
+      this.active = {
+        type: 'choose',
+        lines,
+        keys: keys.map((k) => k.toUpperCase()),
+        resolve,
+      }
+      this.onChange()
+    })
+  }
+
   message(text) {
     return new Promise((resolve) => {
       this.active = { type: 'message', text, resolve }
@@ -99,6 +114,13 @@ export class Dialog {
 
     if (a.type === 'message') {
       if (key === 'ESC' || key === 'ENTER' || key === ' ') this.close()
+      return
+    }
+
+    if (a.type === 'choose') {
+      if (key === 'ESC' || key === '^U') return this.close(null)
+      const k = key.length === 1 ? key.toUpperCase() : key
+      if (a.keys.includes(k)) this.close(k)
       return
     }
 
@@ -142,6 +164,20 @@ export class Dialog {
     if (a.type === 'message') {
       screen.put(1, top + 1, a.text, ATTR.BRIGHT)
       screen.put(1, top + 2, 'Press Esc to continue.')
+      screen.hideCursor()
+      return
+    }
+
+    if (a.type === 'choose') {
+      a.lines.forEach((line, i) =>
+        screen.putMarked(
+          1,
+          top + 1 + i,
+          line,
+          i === 0 ? ATTR.BRIGHT : ATTR.NORMAL,
+          ATTR.BRIGHT,
+        ),
+      )
       screen.hideCursor()
       return
     }

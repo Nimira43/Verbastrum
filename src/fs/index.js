@@ -47,6 +47,12 @@ class ElectronFs {
   remove(drive, name) {
     return this.api.remove(drive, name)
   }
+  isProtected(drive, name) {
+    return this.api.isProtected(drive, name)
+  }
+  protect(drive, name, on) {
+    return this.api.protect(drive, name, on)
+  }
 }
 
 class BrowserFs {
@@ -106,6 +112,25 @@ class BrowserFs {
     if (!(name in files)) throw new Error('File not found')
     delete files[name]
     this.store(drive, files)
+    return true
+  }
+  protectedSet() {
+    try {
+      return new Set(
+        JSON.parse(localStorage.getItem('verbastrum.protected') ?? '[]'),
+      )
+    } catch {
+      return new Set()
+    }
+  }
+  async isProtected(drive, name) {
+    return this.protectedSet().has(`${drive}:${name}`)
+  }
+  async protect(drive, name, on) {
+    const set = this.protectedSet()
+    if (on) set.add(`${drive}:${name}`)
+    else set.delete(`${drive}:${name}`)
+    localStorage.setItem('verbastrum.protected', JSON.stringify([...set]))
     return true
   }
 }

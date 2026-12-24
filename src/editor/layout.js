@@ -28,6 +28,10 @@ export const KNOWN_DOTS = new Set([
   'po',
   'ig',
   '..',
+  'df',
+  'rv',
+  'av',
+  'sv',
 ])
 
 export function dotCommand(text) {

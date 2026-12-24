@@ -8,9 +8,12 @@ import { pagesToHtml } from '../print/html.js'
 import { printerRun } from './sound.js'
 import { Preview } from './modes/Preview.js'
 
-export async function printFlow(ctx, { lines, drive, name, paged = true }) {
+export async function printFlow(
+  ctx,
+  { lines, drive, name, paged = true, pages: prebuilt = null },
+) {
   const { dialog, app } = ctx
-  const all = buildPages(lines, { paged })
+  const all = prebuilt ?? buildPages(lines, { paged })
 
   const where = await dialog.ask(
     'Send it to:  P printer   D disk (PDF)   V view on screen  (Enter = P)?',
@@ -35,16 +38,18 @@ export async function printFlow(ctx, { lines, drive, name, paged = true }) {
     return
   }
 
-  const first = await askNumber(
-    dialog,
-    `First page (Enter = ${all[0].number})?`,
-  )
-  if (first === null) return
-  const last = await askNumber(
-    dialog,
-    `Last page (Enter = ${all[all.length - 1].number})?`,
-  )
-  if (last === null) return
+  // Merged copies each number from 1, so a page range doesn't apply
+  let first = 0
+  let last = 0
+  if (!prebuilt) {
+    first = await askNumber(dialog, `First page (Enter = ${all[0].number})?`)
+    if (first === null) return
+    last = await askNumber(
+      dialog,
+      `Last page (Enter = ${all[all.length - 1].number})?`,
+    )
+    if (last === null) return
+  }
   let copies = 1
   if (dest === 'P') {
     copies = await askNumber(dialog, 'Copies (Enter = 1)?')

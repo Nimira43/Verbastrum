@@ -93,6 +93,20 @@ function registerFileSystem() {
     return true
   })
 
+  // C on the Opening Menu: the file's read-only flag
+  ipcMain.handle('fs:isProtected', async (_e, drive, name) => {
+    const p = await findEntry(drive, name)
+    if (!p) return false
+    return ((await fs.stat(p)).mode & 0o200) === 0
+  })
+
+  ipcMain.handle('fs:protect', async (_e, drive, name, on) => {
+    const p = await findEntry(drive, name)
+    if (!p) throw new Error('File not found')
+    await fs.chmod(p, on ? 0o444 : 0o666)
+    return true
+  })
+
   ipcMain.handle('fs:remove', async (_e, drive, name) => {
     const p = await findEntry(drive, name)
     if (!p) throw new Error('File not found')

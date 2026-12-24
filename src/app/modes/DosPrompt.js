@@ -12,9 +12,18 @@ import { SignOn } from './SignOn.js'
 import { Install } from './Install.js'
 
 export class DosPrompt {
-  constructor(app) {
+  // returnTo: a mode to go back to on EXIT (R from the Opening Menu)
+  constructor(app, { returnTo = null } = {}) {
     this.app = app
-    this.out = ['']
+    this.returnTo = returnTo
+    this.out = returnTo
+      ? [
+          '',
+          'Verbastrum is waiting in the background.',
+          'Type EXIT to return to it.',
+          '',
+        ]
+      : ['']
     this.input = ''
     this.busy = false
   }
@@ -62,6 +71,7 @@ export class DosPrompt {
       this.print('')
       return
     }
+    if (word === 'EXIT' && this.returnTo) return this.app.setMode(this.returnTo)
     if (word === 'EXIT') {
       if (window.verbastrum) return this.app.quitToHost()
       this.print('(EXIT closes the window when running under Electron)')

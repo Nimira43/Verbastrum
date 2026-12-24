@@ -1,7 +1,7 @@
 {
   "name": "verbastrum",
   "productName": "Verbastrum",
-  "version": "0.6.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Verbastrum Release 4.0 - a faithful homage to a classic 1987 DOS word processor",
   "main": "electron/main.cjs",
@@ -21,6 +21,7 @@
     "cross-env": "^10.1.0",
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
+    "nspell": "^2.1.5",
     "prettier": "^3.10.2",
     "vite": "^8.4.2",
     "wait-on": "^9.5.1"

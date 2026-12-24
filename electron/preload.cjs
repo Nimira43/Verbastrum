@@ -13,6 +13,10 @@ contextBridge.exposeInMainWorld('verbastrum', {
   copy: (fromDrive, from, toDrive, to) =>
     ipcRenderer.invoke('fs:copy', fromDrive, from, toDrive, to),
   remove: (drive, name) => ipcRenderer.invoke('fs:remove', drive, name),
+  isProtected: (drive, name) =>
+    ipcRenderer.invoke('fs:isProtected', drive, name),
+  protect: (drive, name, on) =>
+    ipcRenderer.invoke('fs:protect', drive, name, on),
   printToPrinter: (html, copies) =>
     ipcRenderer.invoke('print:printer', html, copies),
   printToPdf: (html, suggested) =>

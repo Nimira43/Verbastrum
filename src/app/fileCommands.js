@@ -43,6 +43,9 @@ export async function renameFile(ctx) {
   if (!(await app.fs.exists(from.drive, from.name))) {
     return dialog.message(`Can't find ${from.drive}:${from.name}.`)
   }
+  if (await app.fs.isProtected(from.drive, from.name)) {
+    return dialog.message(`${from.drive}:${from.name} is protected.`)
+  }
   const to = await askFile(ctx, `Rename ${from.name} to?`)
   if (!to) return
   if (to.drive !== from.drive) {
@@ -70,6 +73,9 @@ export async function copyFile(ctx) {
     return dialog.message("That's the file you're editing - pick another name.")
   }
   if (await app.fs.exists(to.drive, to.name)) {
+    if (await app.fs.isProtected(to.drive, to.name)) {
+      return dialog.message(`${to.drive}:${to.name} is protected.`)
+    }
     const ok = await dialog.confirm(`${to.drive}:${to.name} exists. Overwrite?`)
     if (!ok) return
   }
@@ -89,8 +95,29 @@ export async function deleteFile(ctx) {
   if (!(await app.fs.exists(spec.drive, spec.name))) {
     return dialog.message(`Can't find ${spec.drive}:${spec.name}.`)
   }
+  if (await app.fs.isProtected(spec.drive, spec.name)) {
+    return dialog.message(`${spec.drive}:${spec.name} is protected.`)
+  }
   const ok = await dialog.confirm(`Delete ${spec.drive}:${spec.name} for good?`)
   if (!ok) return
   await app.fs.remove(spec.drive, spec.name)
+  await app.refreshDirectory()
+}
+
+export async function protectFile(ctx) {
+  const { app, dialog } = ctx
+  const spec = await askFile(ctx, 'File to protect or unprotect?')
+  if (!spec) return
+  if (!(await app.fs.exists(spec.drive, spec.name))) {
+    return dialog.message(`Can't find ${spec.drive}:${spec.name}.`)
+  }
+  const now = await app.fs.isProtected(spec.drive, spec.name)
+  const ok = await dialog.confirm(
+    now
+      ? `${spec.drive}:${spec.name} is protected. Unprotect it?`
+      : `Protect ${spec.drive}:${spec.name}, so it can't be changed or deleted?`,
+  )
+  if (!ok) return
+  await app.fs.protect(spec.drive, spec.name, !now)
   await app.refreshDirectory()
 }

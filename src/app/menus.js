@@ -1,8 +1,7 @@
 // Editing menus. Layout echoes the classic structure (a main menu at help
 // level 3, and a menu for each prefix key); all wording is Verbastrum's own.
 //
-// Each item is [key, label] or [key, label, 'later'] for things that arrive
-// in a later phase (drawn dim).
+// Each item is [key, label]. (An item marked 'later' would be drawn dim.)
 
 import { ATTR, COLS } from '../screen/Screen.js'
 
@@ -52,7 +51,7 @@ export const MAIN_MENU = {
     },
   ],
   footer:
-    'Menus:  ~^K~ blocks & saving   ~^Q~ quick moves & find   ~^O~ format   ~^P~ print',
+    'Menus:  ~^K~ blocks & saving  ~^Q~ quick & find  ~^O~ format  ~^P~ print  ~Esc~ shorthand',
 }
 
 export const PREFIX_MENUS = {
@@ -116,10 +115,13 @@ export const PREFIX_MENUS = {
         ],
       },
       {
-        head: 'Find',
+        head: 'Find & spell',
         items: [
           ['F', 'find text'],
           ['A', 'find & replace'],
+          ['L', 'spell check'],
+          ['N', 'spell this word'],
+          ['O', 'spell a word'],
         ],
       },
       {
@@ -169,7 +171,6 @@ export const PREFIX_MENUS = {
         items: [
           ['J', 'justify on/off'],
           ['S', 'line spacing'],
-          ['H', 'hyphen help', 'later'],
         ],
       },
     ],
@@ -216,6 +217,9 @@ export const PREFIX_MENUS = {
           ['P', 'print codes'],
           ['B', 'blocks'],
           ['D', 'dot commands'],
+          ['W', 'spelling'],
+          ['G', 'merge printing'],
+          ['E', 'shorthand (Esc)'],
         ],
       },
     ],

@@ -10,5 +10,7 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    // The spelling dictionary is a big chunk, loaded only when first used
+    chunkSizeWarningLimit: 1500,
   },
 })
